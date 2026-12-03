@@ -1,3 +1,4 @@
+import { mock2026SepG2Passages } from './content/mock2026SepG2'
 import type { Passage } from './types'
 
 export const passages: Passage[] = [
@@ -52,84 +53,7 @@ export const passages: Passage[] = [
       },
     ],
   },
-  {
-    id: 'time-nature',
-    source: '모의고사',
-    collection: '2025년 6월 · 31번',
-    label: '지문 04',
-    title: 'When Nature Resists the Clock',
-    topic: '인간이 만든 시간과 자연의 유동적인 시간',
-    readMinutes: 5,
-    published: true,
-    sentences: [
-      {
-        en: 'Viewing time as a purchasable and consistent product cemented artificial views of time into our psyche.',
-        ko: '시간을 구매 가능하고 일정한 상품으로 보는 관점은 인위적인 시간관을 우리의 정신에 굳혀 놓았다.',
-        focus: [
-          { phrase: 'cement A into B', meaning: 'A를 B에 굳히다', level: '최상' },
-          { phrase: 'psyche', meaning: '정신, 마음', level: '상' },
-        ],
-      },
-      {
-        en: 'Every now and again, however, we are forced to acknowledge this mistake.',
-        ko: '그러나 때때로 우리는 이러한 착각을 인정할 수밖에 없다.',
-        focus: [{ phrase: 'every now and again', meaning: '때때로', level: '하' }],
-      },
-      {
-        en: "The Earth's spin is generally slowing because the moon's gravity acts as a drag.",
-        ko: '달의 중력이 저항으로 작용하기 때문에 지구의 자전은 전반적으로 느려지고 있다.',
-        focus: [{ phrase: 'act as a drag', meaning: '저항으로 작용하다', level: '중' }],
-      },
-      {
-        en: 'Such events disturb the similarity between man-made time and the flexible time based on the rotation of the Earth.',
-        ko: '그러한 사건들은 인공적인 시간과 지구 자전에 기초한 유동적인 시간 사이의 일치를 깨뜨린다.',
-        focus: [{ phrase: 'man-made', meaning: '인공적인', level: '중' }],
-      },
-      {
-        en: 'We try to force our fixed view of time onto nature in the false hope that it will yield.',
-        ko: '우리는 자연이 굴복하리라는 헛된 희망 속에서 고정된 시간관을 자연에 강요한다.',
-        focus: [
-          { phrase: 'force A onto B', meaning: 'A를 B에 강요하다', level: '상' },
-          { phrase: 'yield', meaning: '굴복하다', level: '하' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'fashion-cycle',
-    source: '모의고사',
-    collection: '2024년 9월 · 34번',
-    label: '지문 07',
-    title: 'The Hidden Cycle of Fashion',
-    topic: '300년의 자료에서 발견한 패션 변화의 규칙성',
-    readMinutes: 7,
-    published: true,
-    sentences: [
-      {
-        en: "Alfred Kroeber made an in-depth study of women's evening dress in the West.",
-        ko: 'Alfred Kroeber는 서양 여성의 이브닝드레스에 관한 심층 연구를 수행했다.',
-        focus: [{ phrase: 'in-depth', meaning: '심층적인', level: '중' }],
-      },
-      {
-        en: 'He reduced clothing to a number of features, including the length of the skirt and the height of the waistline.',
-        ko: '그는 의복을 치마 길이와 허리선 높이를 포함한 몇 가지 특징으로 단순화했다.',
-        focus: [{ phrase: 'reduce A to B', meaning: 'A를 B로 단순화하다', level: '하' }],
-      },
-      {
-        en: 'He demonstrated unambiguously that fashion is a profoundly regular phenomenon.',
-        ko: '그는 패션이 매우 규칙적인 현상임을 명백하게 증명했다.',
-        focus: [
-          { phrase: 'unambiguously', meaning: '명백하게', level: '최상' },
-          { phrase: 'phenomenon', meaning: '현상', level: '중' },
-        ],
-      },
-      {
-        en: 'Forms reach the furthest point in their variations every fifty years.',
-        ko: '형태는 50년마다 변화의 극점에 도달한다.',
-        focus: [{ phrase: 'the furthest point', meaning: '가장 먼 지점, 극점', level: '상' }],
-      },
-    ],
-  },
+  ...mock2026SepG2Passages,
 ]
 
 export const weeklyStudy = [
