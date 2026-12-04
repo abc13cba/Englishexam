@@ -886,7 +886,7 @@ export default function App() {
         <div className="dockwrap">
           {recallMode ? (
             <div className="dock">
-              <span className="dock-seg" role="tablist" aria-label="체화 모드">
+              <span className="dock-seg only-d" role="tablist" aria-label="체화 모드">
                 <button
                   role="tab"
                   aria-selected={recallStyle === 'meaning'}
@@ -904,10 +904,19 @@ export default function App() {
                   빈칸
                 </button>
               </span>
-              <span className="msg num">
+              {!revealed && (
+                <button
+                  className="on only-m"
+                  aria-label="체화 모드 전환"
+                  onClick={() => changeRecallStyle(recallStyle === 'meaning' ? 'cloze' : 'meaning')}
+                >
+                  {recallStyle === 'meaning' ? '해석' : '빈칸'}
+                </button>
+              )}
+              <span className={`msg num ${revealed ? 'only-d' : ''}`}>
                 {currentRecallItems.length > 0 ? `${(recallCursor % currentRecallItems.length) + 1} / ${currentRecallItems.length}` : '0 / 0'}
               </span>
-              <span className="sep" />
+              <span className={`sep ${revealed ? 'only-d' : ''}`} />
               {revealed ? (
                 <span className="rate">
                   {RATING_LABELS.map((label, idx) => (
@@ -929,11 +938,16 @@ export default function App() {
                 </>
               )}
               <span className="sep" />
-              <button onClick={toggleRecall}>끝내기</button>
+              <button className="only-d" onClick={toggleRecall}>
+                끝내기
+              </button>
+              <button className="only-m" aria-label="체화 끝내기" onClick={toggleRecall}>
+                ✕
+              </button>
             </div>
           ) : (
             <div className="dock">
-              <span className="dock-seg" role="group" aria-label="방향">
+              <span className="dock-seg only-d" role="group" aria-label="방향">
                 <button className={layout === 'lr' ? 'on' : ''} onClick={() => updateLayout('lr')}>
                   좌우
                 </button>
@@ -941,7 +955,14 @@ export default function App() {
                   상하
                 </button>
               </span>
-              <span className="dock-seg" role="group" aria-label="보기 방식">
+              <button
+                className="on only-m"
+                aria-label="방향 전환"
+                onClick={() => updateLayout(layout === 'lr' ? 'tb' : 'lr')}
+              >
+                {layout === 'lr' ? '좌우' : '상하'}
+              </button>
+              <span className="dock-seg only-d" role="group" aria-label="보기 방식">
                 <button className={grouping === 'paired' ? 'on' : ''} onClick={() => updateGrouping('paired')}>
                   한개씩
                 </button>
@@ -949,6 +970,13 @@ export default function App() {
                   한번에
                 </button>
               </span>
+              <button
+                className="on only-m"
+                aria-label="보기 방식 전환"
+                onClick={() => updateGrouping(grouping === 'paired' ? 'separate' : 'paired')}
+              >
+                {grouping === 'paired' ? '한개씩' : '한번에'}
+              </button>
               <button className={showNumbers ? 'on' : ''} onClick={() => setShowNumbers((v) => !v)}>
                 번호
               </button>

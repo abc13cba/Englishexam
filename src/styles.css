@@ -688,6 +688,10 @@ h2 {
   color: var(--ink);
 }
 
+.only-m {
+  display: none !important;
+}
+
 .dock kbd {
   font: inherit;
   font-size: 12px;
@@ -923,5 +927,31 @@ h2 {
 
   .card {
     padding: 20px;
+  }
+}
+
+@media (max-width: 640px) {
+  .only-d {
+    display: none !important;
+  }
+
+  .only-m {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .dock {
+    gap: 4px;
+    padding: 5px 6px;
+  }
+
+  .dock button {
+    padding: 8px 11px;
+    font-size: 13px;
+  }
+
+  .dock .sep {
+    margin: 0 2px;
   }
 }
