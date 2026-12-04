@@ -21,6 +21,19 @@ type RecallItem = {
   sentenceIndex: number
   phrase: string
   meaning: string
+  custom?: boolean
+}
+
+type CustomFocusUnit = {
+  id: string
+  sentenceIndex: number
+  phrase: string
+  meaning: string
+}
+
+type PendingSelection = {
+  sentenceIndex: number
+  phrase: string
 }
 
 type ArrQuestion = {
@@ -51,7 +64,22 @@ const LAST_PASSAGE_KEY = 'readon-last-passage'
 const RECALL_STYLE_KEY = 'readon-recall-style'
 const LAYOUT_KEY = 'readon-sheet-layout'
 const GROUPING_KEY = 'readon-sheet-grouping'
+const CUSTOM_FOCUS_KEY = 'readon-custom-focus'
 const RATING_LABELS: RatingLabel[] = ['다시', '어려움', '보통', '쉬움']
+
+function readCustomFocus(): Record<string, CustomFocusUnit[]> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CUSTOM_FOCUS_KEY) ?? '{}') as unknown
+    if (raw && typeof raw === 'object') return raw as Record<string, CustomFocusUnit[]>
+  } catch {
+    // Ignore malformed local custom focus cache.
+  }
+  return {}
+}
+
+function writeCustomFocus(map: Record<string, CustomFocusUnit[]>) {
+  localStorage.setItem(CUSTOM_FOCUS_KEY, JSON.stringify(map))
+}
 
 function modeCardId(baseCardId: string, style: RecallStyle) {
   return `${baseCardId}:${style}`
@@ -98,7 +126,7 @@ function focusCardId(passageId: string, sentenceIndex: number, focus: FocusUnit)
   return focus.id ?? `${passageId}:${sentenceIndex}:${focus.phrase}`
 }
 
-function getRecallItems(passage: Passage): RecallItem[] {
+function getRecallItems(passage: Passage, customUnits: CustomFocusUnit[] = []): RecallItem[] {
   const items: RecallItem[] = []
   passage.sentences.forEach((sentence, sentenceIndex) => {
     sentence.focus.forEach((focus) => {
@@ -112,7 +140,19 @@ function getRecallItems(passage: Passage): RecallItem[] {
       }
     })
   })
-  return items
+  customUnits.forEach((unit) => {
+    const sentence = passage.sentences[unit.sentenceIndex]
+    if (sentence && unit.phrase && sentence.en.includes(unit.phrase)) {
+      items.push({
+        cardId: unit.id,
+        sentenceIndex: unit.sentenceIndex,
+        phrase: unit.phrase,
+        meaning: unit.meaning,
+        custom: true,
+      })
+    }
+  })
+  return items.sort((a, b) => a.sentenceIndex - b.sentenceIndex)
 }
 
 function shuffle<T>(list: readonly T[]): T[] {
@@ -242,6 +282,11 @@ export default function App() {
     return map
   })
   const [activity, setActivity] = useState<Record<string, number>>(() => readActivity())
+  const [customFocusByPassage, setCustomFocusByPassage] = useState<Record<string, CustomFocusUnit[]>>(() =>
+    readCustomFocus(),
+  )
+  const [pendingSelection, setPendingSelection] = useState<PendingSelection | null>(null)
+  const [pendingMeaning, setPendingMeaning] = useState('')
 
   // Practice state
   const [practiceTab, setPracticeTab] = useState<PracticeTab>('arr')
@@ -250,7 +295,21 @@ export default function App() {
   const [vocQ, setVocQ] = useState<VocQuestion>(() => buildVocQuestion(passages))
 
   const currentPassage = passages[passageIndex] ?? passages[0]
-  const currentRecallItems = useMemo(() => getRecallItems(currentPassage), [currentPassage])
+  const currentCustomUnits = customFocusByPassage[currentPassage.id] ?? []
+  const currentRecallItems = useMemo(
+    () => getRecallItems(currentPassage, customFocusByPassage[currentPassage.id] ?? []),
+    [currentPassage, customFocusByPassage],
+  )
+
+  const clearSelection = useCallback(() => {
+    setPendingSelection(null)
+    setPendingMeaning('')
+    try {
+      window.getSelection()?.removeAllRanges()
+    } catch {
+      // Ignore selection clear errors.
+    }
+  }, [])
 
   const stopAudio = useCallback(() => {
     audioActiveRef.current = false
@@ -289,8 +348,68 @@ export default function App() {
 
   useEffect(() => () => stopAudio(), [stopAudio])
 
+  useEffect(() => {
+    if (page !== 'passage') return
+    const findSentenceEl = (node: Node | null): HTMLElement | null => {
+      const el = node instanceof HTMLElement ? node : node?.parentElement ?? null
+      return el ? el.closest<HTMLElement>('[data-sidx]') : null
+    }
+    const onSelectionChange = () => {
+      const sel = window.getSelection()
+      if (!sel || sel.isCollapsed) return
+      const aEl = findSentenceEl(sel.anchorNode)
+      const fEl = findSentenceEl(sel.focusNode)
+      if (!aEl || !fEl || aEl !== fEl) return
+      const sidx = Number(aEl.dataset.sidx)
+      if (Number.isNaN(sidx)) return
+      const raw = sel.toString().replace(/\s+/g, ' ').trim()
+      const phrase = raw.replace(/^[\s.,!?;:"'()]+|[\s.,!?;:"'()]+$/g, '')
+      const sentence = currentPassage.sentences[sidx]
+      if (!sentence || phrase.length < 2 || !sentence.en.includes(phrase)) return
+      setPendingSelection((prev) =>
+        prev && prev.sentenceIndex === sidx && prev.phrase === phrase ? prev : { sentenceIndex: sidx, phrase },
+      )
+    }
+    document.addEventListener('selectionchange', onSelectionChange)
+    return () => document.removeEventListener('selectionchange', onSelectionChange)
+  }, [page, currentPassage])
+
+  const addCustomFocus = () => {
+    if (!pendingSelection) return
+    const exists = currentRecallItems.some(
+      (item) =>
+        item.sentenceIndex === pendingSelection.sentenceIndex &&
+        item.phrase.toLowerCase() === pendingSelection.phrase.toLowerCase(),
+    )
+    if (exists) {
+      clearSelection()
+      return
+    }
+    const unit: CustomFocusUnit = {
+      id: `custom:${currentPassage.id}:${pendingSelection.sentenceIndex}:${Date.now()}`,
+      sentenceIndex: pendingSelection.sentenceIndex,
+      phrase: pendingSelection.phrase,
+      meaning: pendingMeaning.trim(),
+    }
+    const nextMap = {
+      ...customFocusByPassage,
+      [currentPassage.id]: [...(customFocusByPassage[currentPassage.id] ?? []), unit],
+    }
+    writeCustomFocus(nextMap)
+    setCustomFocusByPassage(nextMap)
+    clearSelection()
+  }
+
+  const removeCustomFocus = (passageId: string, unitId: string) => {
+    const nextList = (customFocusByPassage[passageId] ?? []).filter((u) => u.id !== unitId)
+    const nextMap = { ...customFocusByPassage, [passageId]: nextList }
+    writeCustomFocus(nextMap)
+    setCustomFocusByPassage(nextMap)
+  }
+
   const openPassage = (index: number) => {
     stopAudio()
+    clearSelection()
     setPassageIndex(index)
     localStorage.setItem(LAST_PASSAGE_KEY, passages[index].id)
     setPage('passage')
@@ -301,6 +420,7 @@ export default function App() {
 
   const navigate = (nextPage: Page) => {
     stopAudio()
+    clearSelection()
     setPage(nextPage)
     setRecallMode(false)
     setRevealed(false)
@@ -378,6 +498,7 @@ export default function App() {
   useEffect(() => {
     if (page !== 'passage' || !recallMode) return
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
       if (event.code === 'Space') {
         event.preventDefault()
         setRevealed(true)
@@ -401,7 +522,7 @@ export default function App() {
     let inProgressPassages = 0
 
     const perPassage = passages.map((p) => {
-      const items = getRecallItems(p)
+      const items = getRecallItems(p, customFocusByPassage[p.id] ?? [])
       const prog = progressByPassage[p.id]
       let reviewed = 0
       let meaningMastered = 0
@@ -455,7 +576,7 @@ export default function App() {
     }
 
     return { totalDue, totalUnits, donePassages, inProgressPassages, perPassage, days, streak }
-  }, [passages, progressByPassage, activity])
+  }, [passages, progressByPassage, activity, customFocusByPassage])
 
   const currentStat = stats.perPassage[passageIndex] ?? {
     total: 0,
@@ -605,6 +726,26 @@ export default function App() {
               <span className="sub">{currentPassage.topic}</span>
             </div>
 
+            {currentCustomUnits.length > 0 && (
+              <div className="custom-bar" aria-label="내가 추가한 표현">
+                <span className="label">내 표현</span>
+                {currentCustomUnits.map((unit) => (
+                  <span key={unit.id} className="custom-pill">
+                    <span>
+                      {unit.phrase}
+                      {unit.meaning ? ` · ${unit.meaning}` : ''}
+                    </span>
+                    <button
+                      aria-label={`${unit.phrase} 삭제`}
+                      onClick={() => removeCustomFocus(currentPassage.id, unit.id)}
+                    >
+                      ✕
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+
             {grouping === 'paired' ? (
               <div className={`sheet ${layout} paired ${showNumbers ? '' : 'hideN'}`}>
                 {currentPassage.sentences.map((sentence, idx) => {
@@ -628,10 +769,10 @@ export default function App() {
                           if (audioPlaying) speakFrom(currentPassage, idx)
                         }}
                       >
-                        <span className="s">
+                        <span className="s" data-sidx={idx}>
                           <span className="n num">{idx + 1}</span>
                           {renderPhraseParts(sentence.en, activeRecallItem?.phrase ?? '', mode)}
-                          {isRecallSentence && revealed && (
+                          {isRecallSentence && revealed && activeRecallItem.meaning && (
                             <span className="mtag reveal">{activeRecallItem.meaning}</span>
                           )}
                         </span>
@@ -667,6 +808,7 @@ export default function App() {
                       return (
                         <span key={idx}>
                           <span
+                            data-sidx={idx}
                             className={`s ${isRecallSentence ? 'cur' : ''} ${isPlayingSentence ? 'play' : ''} ${audioPlaying ? 'clickable' : ''}`}
                             onClick={() => {
                               if (audioPlaying) speakFrom(currentPassage, idx)
@@ -674,7 +816,7 @@ export default function App() {
                           >
                             <span className="n num">{idx + 1}</span>
                             {renderPhraseParts(sentence.en, activeRecallItem?.phrase ?? '', mode)}
-                            {isRecallSentence && revealed && (
+                            {isRecallSentence && revealed && activeRecallItem.meaning && (
                               <span className="mtag reveal">{activeRecallItem.meaning}</span>
                             )}
                           </span>{' '}
@@ -881,6 +1023,35 @@ export default function App() {
           </>
         )}
       </main>
+
+      {page === 'passage' && pendingSelection && (
+        <div className="sel-wrap">
+          <form
+            className="sel-bar"
+            onSubmit={(event) => {
+              event.preventDefault()
+              addCustomFocus()
+            }}
+          >
+            <span className="sel-phrase" title={pendingSelection.phrase}>
+              {pendingSelection.phrase}
+            </span>
+            <input
+              className="sel-input"
+              type="text"
+              placeholder="뜻 입력 (선택)"
+              value={pendingMeaning}
+              onChange={(event) => setPendingMeaning(event.target.value)}
+            />
+            <button type="submit" className="sel-add">
+              + 체화 추가
+            </button>
+            <button type="button" className="sel-close" aria-label="취소" onClick={clearSelection}>
+              ✕
+            </button>
+          </form>
+        </div>
+      )}
 
       {page === 'passage' && (
         <div className="dockwrap">
