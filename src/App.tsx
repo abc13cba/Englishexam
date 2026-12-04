@@ -12,6 +12,7 @@ import type { FocusUnit, Passage } from './types'
 
 type Page = 'home' | 'passage' | 'practice'
 type SheetLayout = 'lr' | 'tb'
+type SheetGrouping = 'paired' | 'separate'
 type PracticeTab = 'arr' | 'ttl' | 'voc'
 type RecallStyle = 'meaning' | 'cloze'
 
@@ -48,6 +49,8 @@ const OWNER_ID = 'local'
 const ACTIVITY_KEY = 'readon-daily-activity'
 const LAST_PASSAGE_KEY = 'readon-last-passage'
 const RECALL_STYLE_KEY = 'readon-recall-style'
+const LAYOUT_KEY = 'readon-sheet-layout'
+const GROUPING_KEY = 'readon-sheet-grouping'
 const RATING_LABELS: RatingLabel[] = ['다시', '어려움', '보통', '쉬움']
 
 function modeCardId(baseCardId: string, style: RecallStyle) {
@@ -198,8 +201,23 @@ export default function App() {
     const idx = saved ? passages.findIndex((p) => p.id === saved) : -1
     return idx >= 0 ? idx : 0
   })
-  const [layout, setLayout] = useState<SheetLayout>('lr')
+  const [layout, setLayout] = useState<SheetLayout>(() =>
+    localStorage.getItem(LAYOUT_KEY) === 'tb' ? 'tb' : 'lr',
+  )
+  const [grouping, setGrouping] = useState<SheetGrouping>(() =>
+    localStorage.getItem(GROUPING_KEY) === 'separate' ? 'separate' : 'paired',
+  )
   const [showNumbers, setShowNumbers] = useState(true)
+
+  const updateLayout = (next: SheetLayout) => {
+    setLayout(next)
+    localStorage.setItem(LAYOUT_KEY, next)
+  }
+
+  const updateGrouping = (next: SheetGrouping) => {
+    setGrouping(next)
+    localStorage.setItem(GROUPING_KEY, next)
+  }
 
   // Audio playback
   const [audioPlaying, setAudioPlaying] = useState(false)
@@ -587,8 +605,8 @@ export default function App() {
               <span className="sub">{currentPassage.topic}</span>
             </div>
 
-            <div className={`sheet ${layout} ${showNumbers ? '' : 'hideN'}`}>
-              <div className="col en">
+            {grouping === 'paired' ? (
+              <div className={`sheet ${layout} paired ${showNumbers ? '' : 'hideN'}`}>
                 {currentPassage.sentences.map((sentence, idx) => {
                   const isRecallSentence = activeRecallItem?.sentenceIndex === idx
                   const isPlayingSentence = audioSentenceIndex === idx
@@ -600,43 +618,96 @@ export default function App() {
                         ? 'show'
                         : 'hide'
                   return (
-                    <span
+                    <div
                       key={idx}
-                      className={`s ${isRecallSentence ? 'cur' : ''} ${isPlayingSentence ? 'play' : ''} ${audioPlaying ? 'clickable' : ''}`}
-                      onClick={() => {
-                        if (audioPlaying) speakFrom(currentPassage, idx)
-                      }}
+                      className={`pair-row ${isRecallSentence ? 'cur' : ''} ${isPlayingSentence ? 'play' : ''}`}
                     >
-                      <span className="n num">{idx + 1}</span>
-                      {renderPhraseParts(sentence.en, activeRecallItem?.phrase ?? '', mode)}
-                      {isRecallSentence && revealed && (
-                        <span className="mtag reveal">{activeRecallItem.meaning}</span>
-                      )}
-                    </span>
+                      <div
+                        className={`pair-cell en ${audioPlaying ? 'clickable' : ''}`}
+                        onClick={() => {
+                          if (audioPlaying) speakFrom(currentPassage, idx)
+                        }}
+                      >
+                        <span className="s">
+                          <span className="n num">{idx + 1}</span>
+                          {renderPhraseParts(sentence.en, activeRecallItem?.phrase ?? '', mode)}
+                          {isRecallSentence && revealed && (
+                            <span className="mtag reveal">{activeRecallItem.meaning}</span>
+                          )}
+                        </span>
+                      </div>
+                      <div className="pair-cell ko">
+                        <span className="s">
+                          <span className="n num">{idx + 1}</span>
+                          {isRecallSentence && !revealed ? (
+                            <span className="blank">{sentence.ko}</span>
+                          ) : (
+                            <span className={isRecallSentence ? 'reveal' : ''}>{sentence.ko}</span>
+                          )}
+                        </span>
+                      </div>
+                    </div>
                   )
                 })}
               </div>
+            ) : (
+              <div className={`sheet ${layout} ${showNumbers ? '' : 'hideN'}`}>
+                <div className="col en">
+                  <div className="prose">
+                    {currentPassage.sentences.map((sentence, idx) => {
+                      const isRecallSentence = activeRecallItem?.sentenceIndex === idx
+                      const isPlayingSentence = audioSentenceIndex === idx
+                      const mode = !isRecallSentence
+                        ? 'plain'
+                        : recallStyle === 'meaning'
+                          ? 'mark'
+                          : revealed
+                            ? 'show'
+                            : 'hide'
+                      return (
+                        <span key={idx}>
+                          <span
+                            className={`s ${isRecallSentence ? 'cur' : ''} ${isPlayingSentence ? 'play' : ''} ${audioPlaying ? 'clickable' : ''}`}
+                            onClick={() => {
+                              if (audioPlaying) speakFrom(currentPassage, idx)
+                            }}
+                          >
+                            <span className="n num">{idx + 1}</span>
+                            {renderPhraseParts(sentence.en, activeRecallItem?.phrase ?? '', mode)}
+                            {isRecallSentence && revealed && (
+                              <span className="mtag reveal">{activeRecallItem.meaning}</span>
+                            )}
+                          </span>{' '}
+                        </span>
+                      )
+                    })}
+                  </div>
+                </div>
 
-              <div className="col ko">
-                {currentPassage.sentences.map((sentence, idx) => {
-                  const isRecallSentence = activeRecallItem?.sentenceIndex === idx
-                  const isPlayingSentence = audioSentenceIndex === idx
-                  return (
-                    <span
-                      key={idx}
-                      className={`s ${isRecallSentence ? 'cur' : ''} ${isPlayingSentence ? 'play' : ''}`}
-                    >
-                      <span className="n num">{idx + 1}</span>
-                      {isRecallSentence && !revealed ? (
-                        <span className="blank">{sentence.ko}</span>
-                      ) : (
-                        <span className={isRecallSentence ? 'reveal' : ''}>{sentence.ko}</span>
-                      )}
-                    </span>
-                  )
-                })}
+                <div className="col ko">
+                  <div className="prose">
+                    {currentPassage.sentences.map((sentence, idx) => {
+                      const isRecallSentence = activeRecallItem?.sentenceIndex === idx
+                      const isPlayingSentence = audioSentenceIndex === idx
+                      return (
+                        <span key={idx}>
+                          <span
+                            className={`s ${isRecallSentence ? 'cur' : ''} ${isPlayingSentence ? 'play' : ''}`}
+                          >
+                            <span className="n num">{idx + 1}</span>
+                            {isRecallSentence && !revealed ? (
+                              <span className="blank">{sentence.ko}</span>
+                            ) : (
+                              <span className={isRecallSentence ? 'reveal' : ''}>{sentence.ko}</span>
+                            )}
+                          </span>{' '}
+                        </span>
+                      )
+                    })}
+                  </div>
+                </div>
               </div>
-            </div>
+            )}
           </>
         )}
 
@@ -862,12 +933,22 @@ export default function App() {
             </div>
           ) : (
             <div className="dock">
-              <button className={layout === 'lr' ? 'on' : ''} onClick={() => setLayout('lr')}>
-                좌우
-              </button>
-              <button className={layout === 'tb' ? 'on' : ''} onClick={() => setLayout('tb')}>
-                상하
-              </button>
+              <span className="dock-seg" role="group" aria-label="방향">
+                <button className={layout === 'lr' ? 'on' : ''} onClick={() => updateLayout('lr')}>
+                  좌우
+                </button>
+                <button className={layout === 'tb' ? 'on' : ''} onClick={() => updateLayout('tb')}>
+                  상하
+                </button>
+              </span>
+              <span className="dock-seg" role="group" aria-label="보기 방식">
+                <button className={grouping === 'paired' ? 'on' : ''} onClick={() => updateGrouping('paired')}>
+                  한개씩
+                </button>
+                <button className={grouping === 'separate' ? 'on' : ''} onClick={() => updateGrouping('separate')}>
+                  한번에
+                </button>
+              </span>
               <button className={showNumbers ? 'on' : ''} onClick={() => setShowNumbers((v) => !v)}>
                 번호
               </button>
@@ -876,7 +957,7 @@ export default function App() {
                 {audioPlaying ? '■ 정지' : '▶ 음성'}
               </button>
               <button className="go" onClick={toggleRecall} disabled={currentRecallItems.length === 0}>
-                체화 시작
+                체화
               </button>
             </div>
           )}
