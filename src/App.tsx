@@ -13,6 +13,7 @@ import type { FocusUnit, Passage } from './types'
 type Page = 'home' | 'passage' | 'practice'
 type SheetLayout = 'lr' | 'tb'
 type PracticeTab = 'arr' | 'ttl' | 'voc'
+type RecallStyle = 'meaning' | 'cloze'
 
 type RecallItem = {
   cardId: string
@@ -46,7 +47,19 @@ type VocQuestion = {
 const OWNER_ID = 'local'
 const ACTIVITY_KEY = 'readon-daily-activity'
 const LAST_PASSAGE_KEY = 'readon-last-passage'
+const RECALL_STYLE_KEY = 'readon-recall-style'
 const RATING_LABELS: RatingLabel[] = ['다시', '어려움', '보통', '쉬움']
+
+function modeCardId(baseCardId: string, style: RecallStyle) {
+  return `${baseCardId}:${style}`
+}
+
+function readModeCard(progress: AnkiProgress | undefined, baseCardId: string, style: RecallStyle) {
+  if (!progress) return undefined
+  const direct = progress.cards[modeCardId(baseCardId, style)]
+  if (direct) return direct
+  return style === 'cloze' ? progress.cards[baseCardId] : undefined
+}
 
 function todayKey(date = new Date()) {
   const y = date.getFullYear()
@@ -155,7 +168,7 @@ function buildVocQuestion(passages: Passage[]): VocQuestion {
   }
 }
 
-function renderPhraseParts(sentence: string, phrase: string, mode: 'plain' | 'hide' | 'show') {
+function renderPhraseParts(sentence: string, phrase: string, mode: 'plain' | 'mark' | 'hide' | 'show') {
   if (!phrase || mode === 'plain') return sentence
   const idx = sentence.indexOf(phrase)
   if (idx < 0) return sentence
@@ -166,6 +179,8 @@ function renderPhraseParts(sentence: string, phrase: string, mode: 'plain' | 'hi
       {before}
       {mode === 'hide' ? (
         <span className="blank">{phrase}</span>
+      ) : mode === 'mark' ? (
+        <span className="m">{phrase}</span>
       ) : (
         <span className="m reveal">{phrase}</span>
       )}
@@ -193,6 +208,10 @@ export default function App() {
 
   // Recall mode (zero layout shift inside Passage view)
   const [recallMode, setRecallMode] = useState(false)
+  const [recallStyle, setRecallStyle] = useState<RecallStyle>(() => {
+    const saved = localStorage.getItem(RECALL_STYLE_KEY)
+    return saved === 'cloze' ? 'cloze' : 'meaning'
+  })
   const [recallCursor, setRecallCursor] = useState(0)
   const [revealed, setRevealed] = useState(false)
 
@@ -281,18 +300,35 @@ export default function App() {
     speakFrom(currentPassage, 0)
   }
 
+  const pickFirstDueIndex = useCallback(
+    (style: RecallStyle) => {
+      const progress = progressByPassage[currentPassage.id]
+      const firstDue = currentRecallItems.findIndex((item) =>
+        isFsrsCardDue(readModeCard(progress, item.cardId, style)),
+      )
+      return firstDue >= 0 ? firstDue : 0
+    },
+    [currentPassage.id, currentRecallItems, progressByPassage],
+  )
+
   const toggleRecall = () => {
     stopAudio()
     setRecallMode((prev) => {
       const next = !prev
       if (next) {
-        const progress = progressByPassage[currentPassage.id]
-        const firstDue = currentRecallItems.findIndex((item) => isFsrsCardDue(progress?.cards[item.cardId]))
-        setRecallCursor(firstDue >= 0 ? firstDue : 0)
+        setRecallCursor(pickFirstDueIndex(recallStyle))
         setRevealed(false)
       }
       return next
     })
+  }
+
+  const changeRecallStyle = (style: RecallStyle) => {
+    if (style === recallStyle) return
+    setRecallStyle(style)
+    localStorage.setItem(RECALL_STYLE_KEY, style)
+    setRecallCursor(pickFirstDueIndex(style))
+    setRevealed(false)
   }
 
   const activeRecallItem =
@@ -305,11 +341,12 @@ export default function App() {
       if (!activeRecallItem) return
       const now = new Date()
       const prev = progressByPassage[currentPassage.id] ?? readAnkiProgress(OWNER_ID, currentPassage.id)
-      const nextCard = applyFsrsRating(prev.cards[activeRecallItem.cardId], rating, now)
+      const prevCard = readModeCard(prev, activeRecallItem.cardId, recallStyle)
+      const nextCard = applyFsrsRating(prevCard, rating, now)
       const nextProgress: AnkiProgress = {
         ...prev,
         updatedAt: now.toISOString(),
-        cards: { ...prev.cards, [activeRecallItem.cardId]: nextCard },
+        cards: { ...prev.cards, [modeCardId(activeRecallItem.cardId, recallStyle)]: nextCard },
       }
       writeAnkiProgress(OWNER_ID, currentPassage.id, nextProgress)
       setProgressByPassage((map) => ({ ...map, [currentPassage.id]: nextProgress }))
@@ -317,7 +354,7 @@ export default function App() {
       setRecallCursor((c) => (c + 1) % currentRecallItems.length)
       setRevealed(false)
     },
-    [activeRecallItem, currentPassage.id, currentRecallItems.length, progressByPassage],
+    [activeRecallItem, currentPassage.id, currentRecallItems.length, progressByPassage, recallStyle],
   )
 
   useEffect(() => {
@@ -349,13 +386,22 @@ export default function App() {
       const items = getRecallItems(p)
       const prog = progressByPassage[p.id]
       let reviewed = 0
-      let mastered = 0
+      let meaningMastered = 0
+      let clozeMastered = 0
       let due = 0
       items.forEach((item) => {
-        const card = prog?.cards[item.cardId]
-        if (card) {
+        const mCard = readModeCard(prog, item.cardId, 'meaning')
+        const cCard = readModeCard(prog, item.cardId, 'cloze')
+        if (mCard) {
           reviewed += 1
-          if (!isFsrsCardDue(card)) mastered += 1
+          if (!isFsrsCardDue(mCard)) meaningMastered += 1
+          else due += 1
+        } else {
+          due += 1
+        }
+        if (cCard) {
+          reviewed += 1
+          if (!isFsrsCardDue(cCard)) clozeMastered += 1
           else due += 1
         } else {
           due += 1
@@ -363,11 +409,13 @@ export default function App() {
       })
       totalUnits += items.length
       totalDue += due
+      const totalCards = items.length * 2
+      const totalMastered = meaningMastered + clozeMastered
       const status: 'done' | 'half' | '' =
-        items.length > 0 && mastered === items.length ? 'done' : reviewed > 0 ? 'half' : ''
+        totalCards > 0 && totalMastered === totalCards ? 'done' : reviewed > 0 ? 'half' : ''
       if (status === 'done') donePassages += 1
       else if (status === 'half') inProgressPassages += 1
-      return { total: items.length, mastered, reviewed, status }
+      return { total: items.length, meaningMastered, clozeMastered, totalMastered, totalCards, status }
     })
 
     // 28-day heatmap & streak
@@ -391,8 +439,16 @@ export default function App() {
     return { totalDue, totalUnits, donePassages, inProgressPassages, perPassage, days, streak }
   }, [passages, progressByPassage, activity])
 
-  const currentStat = stats.perPassage[passageIndex] ?? { total: 0, mastered: 0, reviewed: 0, status: '' }
-  const currentPercent = currentStat.total > 0 ? Math.round((currentStat.mastered / currentStat.total) * 100) : 0
+  const currentStat = stats.perPassage[passageIndex] ?? {
+    total: 0,
+    meaningMastered: 0,
+    clozeMastered: 0,
+    totalMastered: 0,
+    totalCards: 0,
+    status: '',
+  }
+  const currentPercent =
+    currentStat.totalCards > 0 ? Math.round((currentStat.totalMastered / currentStat.totalCards) * 100) : 0
 
   const startPractice = (tab: PracticeTab) => {
     stopAudio()
@@ -445,7 +501,7 @@ export default function App() {
                     지문 열기 →
                   </button>
                   <span className="label num">
-                    체화 {currentStat.mastered} / {currentStat.total}
+                    해석 {currentStat.meaningMastered}/{currentStat.total} · 빈칸 {currentStat.clozeMastered}/{currentStat.total}
                   </span>
                 </div>
               </section>
@@ -536,7 +592,13 @@ export default function App() {
                 {currentPassage.sentences.map((sentence, idx) => {
                   const isRecallSentence = activeRecallItem?.sentenceIndex === idx
                   const isPlayingSentence = audioSentenceIndex === idx
-                  const mode = isRecallSentence ? (revealed ? 'show' : 'hide') : 'plain'
+                  const mode = !isRecallSentence
+                    ? 'plain'
+                    : recallStyle === 'meaning'
+                      ? 'mark'
+                      : revealed
+                        ? 'show'
+                        : 'hide'
                   return (
                     <span
                       key={idx}
@@ -753,6 +815,24 @@ export default function App() {
         <div className="dockwrap">
           {recallMode ? (
             <div className="dock">
+              <span className="dock-seg" role="tablist" aria-label="체화 모드">
+                <button
+                  role="tab"
+                  aria-selected={recallStyle === 'meaning'}
+                  className={recallStyle === 'meaning' ? 'on' : ''}
+                  onClick={() => changeRecallStyle('meaning')}
+                >
+                  해석
+                </button>
+                <button
+                  role="tab"
+                  aria-selected={recallStyle === 'cloze'}
+                  className={recallStyle === 'cloze' ? 'on' : ''}
+                  onClick={() => changeRecallStyle('cloze')}
+                >
+                  빈칸
+                </button>
+              </span>
               <span className="msg num">
                 {currentRecallItems.length > 0 ? `${(recallCursor % currentRecallItems.length) + 1} / ${currentRecallItems.length}` : '0 / 0'}
               </span>
@@ -768,7 +848,9 @@ export default function App() {
                 </span>
               ) : (
                 <>
-                  <span className="msg msg-muted opt-hide">빈칸을 떠올려 보세요</span>
+                  <span className="msg msg-muted opt-hide">
+                    {recallStyle === 'meaning' ? '뜻과 해석을 떠올려 보세요' : '빈칸 표현을 떠올려 보세요'}
+                  </span>
                   <button className="go" onClick={() => setRevealed(true)}>
                     정답 보기
                     <kbd>Space</kbd>

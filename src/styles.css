@@ -577,6 +577,24 @@ h2 {
   background: color-mix(in srgb, var(--bg) 16%, transparent);
 }
 
+.dock-seg {
+  display: inline-flex;
+  align-items: center;
+  background: color-mix(in srgb, var(--bg) 12%, transparent);
+  border-radius: 999px;
+  padding: 2px;
+}
+
+.dock-seg button {
+  padding: 7px 12px;
+  font-size: 13px;
+}
+
+.dock-seg button.on {
+  background: var(--bg);
+  color: var(--ink);
+}
+
 .dock kbd {
   font: inherit;
   font-size: 12px;
