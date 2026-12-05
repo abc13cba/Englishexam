@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { mock2026SepG2Passages } from './content/mock2026SepG2'
+import { vocabTransforms, type TransformKind } from './content/vocabTransforms'
 import {
   buildRecallCards,
   buildTitleCards,
   isCardDue,
   pickNextDueRecallIndex,
   pickNextTitleIndex,
+  pickNextVocabPassageIndex,
   ratePipelineCard,
   readPipelineCustomFocus,
   readRecallProgress,
   readTitleProgress,
+  readVocabProgress,
   titlePipelineOf,
   writePipelineCustomFocus,
   writeRecallProgress,
   writeTitleProgress,
+  writeVocabProgress,
   type CustomFocusUnit,
   type RecallStyle,
   type TitleLang,
@@ -44,13 +48,19 @@ type TtlQuestion = {
   picked: number | null
 }
 
-type VocQuestion = {
-  sentence: string
-  phrase: string
+type VocSlot = {
+  sentenceIndex: number
+  originalPhrase: string
   meaning: string
-  passageNo: string
-  options: string[]
-  picked: number | null
+  displayPhrase: string
+  kind: TransformKind
+}
+
+type VocQuestion = {
+  passageIndex: number
+  slots: VocSlot[]
+  selected: number[]
+  submitted: boolean
 }
 
 const OWNER_ID = 'local'
@@ -61,6 +71,12 @@ const LAYOUT_KEY = 'readon-sheet-layout'
 const GROUPING_KEY = 'readon-sheet-grouping'
 const TITLE_LANG_KEY = 'readon-title-lang'
 const RATING_LABELS: RatingLabel[] = ['다시', '어려움', '보통', '쉬움']
+
+const TRANSFORM_LABEL: Record<TransformKind, string> = {
+  syn: '유의어',
+  ant: '반의어',
+  skew: '꼬인어',
+}
 
 function todayKey(date = new Date()) {
   const y = date.getFullYear()
@@ -127,27 +143,81 @@ function buildTtlQuestion(
   }
 }
 
-function buildVocQuestion(passages: Passage[]): VocQuestion {
-  const all = passages.flatMap((p) =>
-    p.sentences.flatMap((s) =>
-      s.focus
-        .filter((f) => f.phrase && s.en.includes(f.phrase))
-        .map((f) => ({
-          sentence: s.en,
-          phrase: f.phrase,
-          meaning: f.meaning,
-          passageNo: passageNo(p),
-        })),
-    ),
-  )
-  const target = all[Math.floor(Math.random() * all.length)]
-  const distractors = shuffle(
-    Array.from(new Set(all.filter((item) => item.meaning !== target.meaning).map((item) => item.meaning))),
-  ).slice(0, 3)
+/**
+ * Samples wrong-word count w in [0..total] from a right-skewed unimodal distribution:
+ * - Left end (w = 0, 100% synonym) has positive probability below the peak
+ * - Peak sits slightly right of left end (~27% wrong / ~73% synonym)
+ * - Smoothly decreases toward both ends, with every ratio up to w = total (0% synonym) possible.
+ */
+function sampleWrongCount(total: number): number {
+  if (total <= 0) return 0
+  const alpha = 2.4
+  const beta = 4.8
+  const weights: number[] = []
+  let sum = 0
+  for (let w = 0; w <= total; w += 1) {
+    const x = (w + 0.5) / (total + 1)
+    const weight = Math.pow(x, alpha - 1) * Math.pow(1 - x, beta - 1)
+    weights.push(weight)
+    sum += weight
+  }
+  let r = Math.random() * sum
+  for (let w = 0; w <= total; w += 1) {
+    r -= weights[w]
+    if (r <= 0) return w
+  }
+  return total
+}
+
+function buildVocQuestion(
+  passages: Passage[],
+  progress: AnkiProgress,
+  options?: { fixedIndex?: number; excludeIndex?: number },
+): VocQuestion {
+  const passageIndex =
+    options?.fixedIndex !== undefined
+      ? options.fixedIndex
+      : pickNextVocabPassageIndex(passages, progress, options?.excludeIndex)
+  const passage = passages[passageIndex]
+
+  // Pick 1 transformable focus expression per sentence (prevents context collapse inside a sentence).
+  const rawSlots: { sentenceIndex: number; phrase: string; meaning: string; key: string }[] = []
+  passage.sentences.forEach((sentence, sentenceIndex) => {
+    const candidates = sentence.focus.filter(
+      (f) => f.phrase && sentence.en.includes(f.phrase) && Boolean(vocabTransforms[`${passage.id}:${sentenceIndex}:${f.phrase}`]),
+    )
+    if (candidates.length === 0) return
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)]
+    rawSlots.push({
+      sentenceIndex,
+      phrase: chosen.phrase,
+      meaning: chosen.meaning,
+      key: `${passage.id}:${sentenceIndex}:${chosen.phrase}`,
+    })
+  })
+
+  const wrongCount = sampleWrongCount(rawSlots.length)
+  const wrongIndices = new Set(shuffle(rawSlots.map((_, i) => i)).slice(0, wrongCount))
+
+  const slots: VocSlot[] = rawSlots.map((slot, idx) => {
+    const entry = vocabTransforms[slot.key]
+    const kind: TransformKind = wrongIndices.has(idx) ? (Math.random() < 0.6 ? 'ant' : 'skew') : 'syn'
+    const pool = entry[kind]
+    const displayPhrase = pool[Math.floor(Math.random() * pool.length)]
+    return {
+      sentenceIndex: slot.sentenceIndex,
+      originalPhrase: slot.phrase,
+      meaning: slot.meaning,
+      displayPhrase,
+      kind,
+    }
+  })
+
   return {
-    ...target,
-    options: shuffle([target.meaning, ...distractors]),
-    picked: null,
+    passageIndex,
+    slots,
+    selected: [],
+    submitted: false,
   }
 }
 
@@ -236,6 +306,9 @@ export default function App() {
     ko: readTitleProgress('ko', OWNER_ID),
   }))
 
+  // Vocab transformation practice (independent FSRS pipeline)
+  const [vocabProgress, setVocabProgress] = useState<AnkiProgress>(() => readVocabProgress(OWNER_ID))
+
   const [activity, setActivity] = useState<Record<string, number>>(() => readActivity())
   const [pendingSelection, setPendingSelection] = useState<PendingSelection | null>(null)
   const [pendingMeaning, setPendingMeaning] = useState('')
@@ -247,7 +320,7 @@ export default function App() {
   const [ttlQ, setTtlQ] = useState<TtlQuestion>(() =>
     buildTtlQuestion(passages, titleLang, titleProgress[titleLang]),
   )
-  const [vocQ, setVocQ] = useState<VocQuestion>(() => buildVocQuestion(passages))
+  const [vocQ, setVocQ] = useState<VocQuestion>(() => buildVocQuestion(passages, vocabProgress))
 
   const currentPassage = passages[passageIndex] ?? passages[0]
   const currentCustomUnits = customFocus[recallStyle][currentPassage.id] ?? []
@@ -513,6 +586,49 @@ export default function App() {
     return cards.filter((c) => isCardDue(prog.cards[c.cardId])).length
   }, [titleLang, passages, titleProgress])
 
+  const vocabDueCount = useMemo(
+    () => passages.filter((p) => isCardDue(vocabProgress.cards[p.id])).length,
+    [passages, vocabProgress],
+  )
+
+  const toggleVocSlot = (slotIndex: number) => {
+    setVocQ((prev) => {
+      if (prev.submitted) return prev
+      const exists = prev.selected.includes(slotIndex)
+      return {
+        ...prev,
+        selected: exists ? prev.selected.filter((i) => i !== slotIndex) : [...prev.selected, slotIndex],
+      }
+    })
+  }
+
+  const submitVocQuestion = () => {
+    if (vocQ.submitted) return
+    const wrongIndices = vocQ.slots
+      .map((slot, idx) => (slot.kind !== 'syn' ? idx : -1))
+      .filter((idx) => idx >= 0)
+    const isExact =
+      wrongIndices.length === vocQ.selected.length &&
+      wrongIndices.every((idx) => vocQ.selected.includes(idx))
+    const targetPassage = passages[vocQ.passageIndex]
+    const now = new Date()
+    const nextCard = ratePipelineCard(
+      'vocab-transform',
+      vocabProgress.cards[targetPassage.id],
+      isExact ? '보통' : '다시',
+      now,
+    )
+    const nextProgress: AnkiProgress = {
+      ...vocabProgress,
+      updatedAt: now.toISOString(),
+      cards: { ...vocabProgress.cards, [targetPassage.id]: nextCard },
+    }
+    writeVocabProgress(OWNER_ID, nextProgress)
+    setVocabProgress(nextProgress)
+    setVocQ((prev) => ({ ...prev, submitted: true }))
+    setActivity(recordActivity(1))
+  }
+
   // Home derived metrics across all independent pipelines
   const stats = useMemo(() => {
     let totalDue = 0
@@ -612,7 +728,7 @@ export default function App() {
     setPage('practice')
     if (tab === 'arr') setArrQ(buildArrQuestion(passages))
     if (tab === 'ttl') setTtlQ(buildTtlQuestion(passages, titleLang, titleProgress[titleLang]))
-    if (tab === 'voc') setVocQ(buildVocQuestion(passages))
+    if (tab === 'voc') setVocQ(buildVocQuestion(passages, vocabProgress))
   }
 
   return (
@@ -674,8 +790,8 @@ export default function App() {
                     <span>영어·한글 FSRS</span>
                   </button>
                   <button className="row" onClick={() => startPractice('voc')}>
-                    <span>어휘 의미</span>
-                    <span>{stats.totalUnits}개 표현</span>
+                    <span>어휘 변형</span>
+                    <span>유의어·반의어·꼬인어</span>
                   </button>
                 </div>
               </section>
@@ -880,7 +996,7 @@ export default function App() {
                 제목 판단
               </button>
               <button className={practiceTab === 'voc' ? 'on' : ''} onClick={() => startPractice('voc')}>
-                어휘 의미
+                어휘 변형
               </button>
             </div>
 
@@ -1035,44 +1151,143 @@ export default function App() {
                 </>
               )}
 
-              {practiceTab === 'voc' && (
-                <>
-                  <div className="qmeta">
-                    <h2>표시된 표현의 뜻은?</h2>
-                    <span className="label">{vocQ.passageNo}</span>
-                  </div>
-                  <p className="qsent">{renderPhraseParts(vocQ.sentence, vocQ.phrase, 'show')}</p>
-                  {vocQ.options.map((meaning, idx) => {
-                    const cls =
-                      vocQ.picked === null
-                        ? ''
-                        : meaning === vocQ.meaning
-                          ? 'ok'
-                          : vocQ.picked === idx
-                            ? 'no'
-                            : ''
-                    return (
-                      <button
-                        key={meaning}
-                        className={`opt ${cls}`}
-                        onClick={() => {
-                          if (vocQ.picked !== null) return
-                          setVocQ((prev) => ({ ...prev, picked: idx }))
-                          setActivity(recordActivity(1))
-                        }}
-                      >
-                        <b className="num">{idx + 1}</b>
-                        <span>{meaning}</span>
-                      </button>
-                    )
-                  })}
-                  {vocQ.picked !== null && (
-                    <button className="next" onClick={() => setVocQ(buildVocQuestion(passages))}>
-                      다음 문제
-                    </button>
-                  )}
-                </>
-              )}
+              {practiceTab === 'voc' && (() => {
+                const passage = passages[vocQ.passageIndex]
+                const slotBySentence = new Map<number, { slot: VocSlot; index: number }>()
+                vocQ.slots.forEach((slot, index) => {
+                  slotBySentence.set(slot.sentenceIndex, { slot, index })
+                })
+                const wrongSlots = vocQ.slots.filter((s) => s.kind !== 'syn')
+                const caughtCount = vocQ.slots.filter(
+                  (s, idx) => s.kind !== 'syn' && vocQ.selected.includes(idx),
+                ).length
+                const falsePosCount = vocQ.slots.filter(
+                  (s, idx) => s.kind === 'syn' && vocQ.selected.includes(idx),
+                ).length
+                const isExact = vocQ.submitted && caughtCount === wrongSlots.length && falsePosCount === 0
+
+                return (
+                  <>
+                    <div className="qmeta">
+                      <h2>문맥상 틀린 표현을 모두 고르세요</h2>
+                      <span className="label num">
+                        {passageNo(passage)} · 복습 {vocabDueCount}/{passages.length}
+                      </span>
+                    </div>
+
+                    <p className="qexcerpt vpassage">
+                      {passage.sentences.map((sentence, sIdx) => {
+                        const hit = slotBySentence.get(sIdx)
+                        if (!hit) {
+                          return <span key={sIdx}>{sentence.en} </span>
+                        }
+                        const { slot, index } = hit
+                        const pos = sentence.en.indexOf(slot.originalPhrase)
+                        if (pos < 0) return <span key={sIdx}>{sentence.en} </span>
+                        const before = sentence.en.slice(0, pos)
+                        const after = sentence.en.slice(pos + slot.originalPhrase.length)
+                        const isSelected = vocQ.selected.includes(index)
+                        const isWrong = slot.kind !== 'syn'
+
+                        let cls = 'vword'
+                        if (!vocQ.submitted) {
+                          if (isSelected) cls += ' sel'
+                        } else if (isWrong && isSelected) {
+                          cls += ' caught'
+                        } else if (isWrong && !isSelected) {
+                          cls += ' missed'
+                        } else if (!isWrong && isSelected) {
+                          cls += ' false-pos'
+                        } else {
+                          cls += ' syn-ok'
+                        }
+
+                        return (
+                          <span key={sIdx}>
+                            {before}
+                            <button
+                              type="button"
+                              className={cls}
+                              aria-pressed={isSelected}
+                              disabled={vocQ.submitted}
+                              onClick={() => toggleVocSlot(index)}
+                            >
+                              {slot.displayPhrase}
+                            </button>
+                            {after}{' '}
+                          </span>
+                        )
+                      })}
+                    </p>
+
+                    {!vocQ.submitted ? (
+                      <div className="vact">
+                        <span className="label num">
+                          변형 {vocQ.slots.length}개 중 {vocQ.selected.length}개 선택
+                        </span>
+                        <button type="button" className="next vsubmit" onClick={submitVocQuestion}>
+                          {vocQ.selected.length === 0 ? '모두 맞음으로 채점' : `선택한 ${vocQ.selected.length}개 채점`}
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="result">
+                          {isExact
+                            ? wrongSlots.length === 0
+                              ? '정답! 이번 지문은 모두 맞는 유의어였어요'
+                              : `완벽해요! 틀린 표현 ${wrongSlots.length}개를 모두 찾았어요`
+                            : `틀린 표현 ${wrongSlots.length}개 중 ${caughtCount}개 찾음${falsePosCount > 0 ? ` · 유의어 ${falsePosCount}개 오선택` : ''}`}
+                        </div>
+
+                        <div className="vlist">
+                          {vocQ.slots.map((slot, idx) => {
+                            const isSelected = vocQ.selected.includes(idx)
+                            const isWrong = slot.kind !== 'syn'
+                            const itemOk = (isWrong && isSelected) || (!isWrong && !isSelected)
+                            return (
+                              <div key={idx} className={`vitem ${itemOk ? 'ok' : 'bad'}`}>
+                                <span className={`vbadge ${slot.kind}`}>{TRANSFORM_LABEL[slot.kind]}</span>
+                                <span className="vpair">
+                                  <span className="vshown">{slot.displayPhrase}</span>
+                                  <span className="varrow">→</span>
+                                  <strong>{slot.originalPhrase}</strong>
+                                  <span className="vmean">{slot.meaning}</span>
+                                </span>
+                                <span className="vmark">{itemOk ? '✓' : '✕'}</span>
+                              </div>
+                            )
+                          })}
+                        </div>
+
+                        <div className="next-row">
+                          <button
+                            type="button"
+                            className="next ghost"
+                            onClick={() =>
+                              setVocQ(
+                                buildVocQuestion(passages, vocabProgress, { fixedIndex: vocQ.passageIndex }),
+                              )
+                            }
+                          >
+                            같은 지문 새 변형
+                          </button>
+                          <button
+                            type="button"
+                            className="next"
+                            onClick={() =>
+                              setVocQ(
+                                buildVocQuestion(passages, vocabProgress, { excludeIndex: vocQ.passageIndex }),
+                              )
+                            }
+                          >
+                            다음 지문
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </>
+                )
+              })()}
             </div>
           </>
         )}

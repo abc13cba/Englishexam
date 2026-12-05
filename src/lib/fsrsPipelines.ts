@@ -5,7 +5,7 @@ import type { AnkiProgress, RatingLabel, SerializedFsrsCard } from './fsrsSchedu
 export type RecallStyle = 'meaning' | 'cloze'
 export type TitleLang = 'en' | 'ko'
 
-export type PipelineId = 'recall-meaning' | 'recall-cloze' | 'title-en' | 'title-ko'
+export type PipelineId = 'recall-meaning' | 'recall-cloze' | 'title-en' | 'title-ko' | 'vocab-transform'
 
 export type CustomFocusUnit = {
   id: string
@@ -47,12 +47,13 @@ function createScheduler(): FSRS {
   })
 }
 
-/** 4 completely independent FSRS scheduler instances (one per pipeline). */
+/** Completely independent FSRS scheduler instances (one per pipeline). */
 const schedulers: Record<PipelineId, FSRS> = {
   'recall-meaning': createScheduler(),
   'recall-cloze': createScheduler(),
   'title-en': createScheduler(),
   'title-ko': createScheduler(),
+  'vocab-transform': createScheduler(),
 }
 
 function serializeCard(card: Card): SerializedFsrsCard {
@@ -289,6 +290,47 @@ export function pickNextTitleIndex(
   }
 
   // All mastered: pick the card with the earliest upcoming due date
+  const sorted = pool.slice().sort((a, b) => {
+    const ta = Date.parse(progress.cards[a.cardId]?.due ?? '') || 0
+    const tb = Date.parse(progress.cards[b.cardId]?.due ?? '') || 0
+    return ta - tb
+  })
+  return sorted[0]?.passageIndex ?? 0
+}
+
+function vocabStorageKey(ownerId: string) {
+  return `readon-fsrs:vocab-transform:${ownerId}`
+}
+
+export function readVocabProgress(ownerId: string): AnkiProgress {
+  return parseProgress(localStorage.getItem(vocabStorageKey(ownerId))) ?? createEmptyPipelineProgress()
+}
+
+export function writeVocabProgress(ownerId: string, progress: AnkiProgress) {
+  localStorage.setItem(vocabStorageKey(ownerId), JSON.stringify(progress))
+}
+
+export function pickNextVocabPassageIndex(
+  passages: Passage[],
+  progress: AnkiProgress,
+  excludeIndex?: number,
+  now = new Date(),
+): number {
+  const candidates = passages
+    .map((p, passageIndex) => ({ passageIndex, cardId: p.id }))
+    .filter((c) => c.passageIndex !== excludeIndex)
+  const pool = candidates.length > 0 ? candidates : passages.map((p, passageIndex) => ({ passageIndex, cardId: p.id }))
+
+  const due = pool.filter((c) => isCardDue(progress.cards[c.cardId], now))
+  if (due.length > 0) {
+    const overdue = due.filter((c) => Boolean(progress.cards[c.cardId]))
+    if (overdue.length > 0) {
+      overdue.sort((a, b) => Date.parse(progress.cards[a.cardId].due) - Date.parse(progress.cards[b.cardId].due))
+      return overdue[0].passageIndex
+    }
+    return due[Math.floor(Math.random() * due.length)].passageIndex
+  }
+
   const sorted = pool.slice().sort((a, b) => {
     const ta = Date.parse(progress.cards[a.cardId]?.due ?? '') || 0
     const tb = Date.parse(progress.cards[b.cardId]?.due ?? '') || 0
