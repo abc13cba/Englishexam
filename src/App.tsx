@@ -119,7 +119,7 @@ function buildTtlQuestion(
   excludeIndex?: number,
 ): TtlQuestion {
   const passageIndex = pickNextTitleIndex(lang, passages, progress, excludeIndex)
-  const distractors = shuffle(passages.map((_, i) => i).filter((i) => i !== passageIndex)).slice(0, 3)
+  const distractors = shuffle(passages.map((_, i) => i).filter((i) => i !== passageIndex)).slice(0, 4)
   return {
     passageIndex,
     options: shuffle([passageIndex, ...distractors]),
