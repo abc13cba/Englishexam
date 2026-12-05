@@ -165,14 +165,12 @@ function shuffle<T>(list: readonly T[]): T[] {
 }
 
 function buildArrQuestion(passages: Passage[]): ArrQuestion {
-  const eligible = passages
-    .map((p, i) => ({ i, sentences: p.sentences.filter((s) => s.en.length > 40).slice(0, 4).map((s) => s.en) }))
-    .filter((entry) => entry.sentences.length >= 3)
-  const chosen = eligible[Math.floor(Math.random() * eligible.length)]
+  const passageIndex = Math.floor(Math.random() * passages.length)
+  const answers = passages[passageIndex].sentences.map((s) => s.en)
   return {
-    passageIndex: chosen.i,
-    answers: chosen.sentences,
-    pool: shuffle(chosen.sentences.map((text, index) => ({ text, index }))),
+    passageIndex,
+    answers,
+    pool: shuffle(answers.map((text, index) => ({ text, index }))),
     picked: [],
   }
 }
@@ -873,11 +871,14 @@ export default function App() {
               {practiceTab === 'arr' && (() => {
                 const done = arrQ.picked.length === arrQ.answers.length
                 const ok = done && arrQ.picked.every((g, i) => g === i)
+                const correctCount = done ? arrQ.picked.filter((g, i) => g === i).length : 0
                 return (
                   <>
                     <div className="qmeta">
                       <h2>문장을 순서대로 누르세요</h2>
-                      <span className="label">{passageNo(passages[arrQ.passageIndex])}</span>
+                      <span className="label num">
+                        {passageNo(passages[arrQ.passageIndex])} · {arrQ.picked.length} / {arrQ.answers.length}문장
+                      </span>
                     </div>
                     {arrQ.answers.map((_, slotIdx) => {
                       const pickedIdx = arrQ.picked[slotIdx]
@@ -888,10 +889,11 @@ export default function App() {
                           </div>
                         )
                       }
+                      const slotState = done ? (pickedIdx === slotIdx ? 'ok' : 'no') : ''
                       return (
                         <button
                           key={slotIdx}
-                          className="slot fill"
+                          className={`slot fill ${slotState}`}
                           disabled={done}
                           onClick={() =>
                             setArrQ((prev) => ({
@@ -917,7 +919,7 @@ export default function App() {
                             if (nextPicked.length === arrQ.answers.length) setActivity(recordActivity(1))
                           }}
                         >
-                          <b>{'ABCD'[idx]}</b>
+                          <b>{String.fromCharCode(65 + idx)}</b>
                           <span>{item.text}</span>
                         </button>
                       ))}
@@ -925,11 +927,23 @@ export default function App() {
                     {done && (
                       <>
                         <div className="result">
-                          {ok ? '순서가 맞아요' : '순서가 달라요. 지문에서 흐름을 다시 확인해 보세요'}
+                          {ok
+                            ? `전체 ${arrQ.answers.length}문장 모두 맞아요`
+                            : `${correctCount} / ${arrQ.answers.length}문장 맞았어요. 틀린 순서를 다시 확인해 보세요`}
                         </div>
-                        <button className="next" onClick={() => setArrQ(buildArrQuestion(passages))}>
-                          다음 문제
-                        </button>
+                        <div className="next-row">
+                          {!ok && (
+                            <button
+                              className="next ghost"
+                              onClick={() => setArrQ((prev) => ({ ...prev, picked: [] }))}
+                            >
+                              다시 풀기
+                            </button>
+                          )}
+                          <button className="next" onClick={() => setArrQ(buildArrQuestion(passages))}>
+                            다음 문제
+                          </button>
+                        </div>
                       </>
                     )}
                   </>
