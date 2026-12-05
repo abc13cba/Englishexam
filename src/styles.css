@@ -877,10 +877,10 @@ h2 {
 }
 
 .qexcerpt {
-  font-size: 17px;
-  line-height: 1.8;
+  font-size: 16px;
+  line-height: 1.62;
   letter-spacing: normal;
-  margin: 0 0 16px;
+  margin: 0 0 14px;
   color: var(--ink);
   word-break: keep-all;
   overflow-wrap: break-word;
@@ -1119,18 +1119,18 @@ h2 {
   }
 
   .qexcerpt {
-    font-size: 13.5px;
-    line-height: 1.68;
+    font-size: 13px;
+    line-height: 1.48;
     letter-spacing: normal;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
   }
 
   .ttl-opts .opt {
-    font-size: 13.5px;
-    line-height: 1.5;
-    padding: 10px 12px;
-    margin-top: 6px;
-    border-radius: 11px;
+    font-size: 13px;
+    line-height: 1.4;
+    padding: 8px 11px;
+    margin-top: 5px;
+    border-radius: 10px;
   }
 }
 
