@@ -872,8 +872,6 @@ export default function App() {
 
         {page === 'practice' && (
           <>
-            <h1>유형연습</h1>
-            <p className="sub">{passages.length}개 지문에서 출제돼요</p>
             <div className="tabs" role="tablist">
               <button className={practiceTab === 'arr' ? 'on' : ''} onClick={() => startPractice('arr')}>
                 무작위 배열
@@ -1000,28 +998,30 @@ export default function App() {
                   <p className="qexcerpt">
                     {passages[ttlQ.passageIndex].sentences.map((s) => s.en).join(' ')}
                   </p>
-                  {ttlQ.options.map((optPassageIdx, idx) => {
-                    const cls =
-                      ttlQ.picked === null
-                        ? ''
-                        : optPassageIdx === ttlQ.passageIndex
-                          ? 'ok'
-                          : ttlQ.picked === optPassageIdx
-                            ? 'no'
-                            : ''
-                    return (
-                      <button
-                        key={optPassageIdx}
-                        className={`opt ${cls}`}
-                        onClick={() => answerTitleQuestion(optPassageIdx)}
-                      >
-                        <b className="num">{idx + 1}</b>
-                        <span>
-                          {titleLang === 'en' ? passages[optPassageIdx].title : passages[optPassageIdx].topic}
-                        </span>
-                      </button>
-                    )
-                  })}
+                  <div className="ttl-opts">
+                    {ttlQ.options.map((optPassageIdx, idx) => {
+                      const cls =
+                        ttlQ.picked === null
+                          ? ''
+                          : optPassageIdx === ttlQ.passageIndex
+                            ? 'ok'
+                            : ttlQ.picked === optPassageIdx
+                              ? 'no'
+                              : ''
+                      return (
+                        <button
+                          key={optPassageIdx}
+                          className={`opt ${cls}`}
+                          onClick={() => answerTitleQuestion(optPassageIdx)}
+                        >
+                          <b className="num">{idx + 1}</b>
+                          <span>
+                            {titleLang === 'en' ? passages[optPassageIdx].title : passages[optPassageIdx].topic}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
                   {ttlQ.picked !== null && (
                     <button
                       className="next"

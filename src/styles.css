@@ -817,7 +817,7 @@ h2 {
   background: var(--surface);
   border-radius: 999px;
   padding: 4px;
-  margin: 16px 0 20px;
+  margin: 4px 0 16px;
 }
 
 .tabs button {
@@ -837,7 +837,7 @@ h2 {
 .card {
   background: var(--paper);
   border-radius: 20px;
-  padding: 32px;
+  padding: 28px;
 }
 
 .qmeta {
@@ -845,8 +845,8 @@ h2 {
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px 12px;
-  margin-bottom: 20px;
+  gap: 8px 12px;
+  margin-bottom: 16px;
 }
 
 .qmeta-right {
@@ -878,9 +878,12 @@ h2 {
 
 .qexcerpt {
   font-size: 17px;
-  line-height: 1.75;
+  line-height: 1.8;
+  letter-spacing: normal;
   margin: 0 0 16px;
-  color: var(--ink2);
+  color: var(--ink);
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 .qsent {
@@ -1104,7 +1107,30 @@ h2 {
   }
 
   .card {
-    padding: 20px;
+    padding: 16px;
+  }
+
+  .qmeta {
+    margin-bottom: 12px;
+  }
+
+  .qmeta h2 {
+    font-size: 18px;
+  }
+
+  .qexcerpt {
+    font-size: 13.5px;
+    line-height: 1.68;
+    letter-spacing: normal;
+    margin-bottom: 12px;
+  }
+
+  .ttl-opts .opt {
+    font-size: 13.5px;
+    line-height: 1.5;
+    padding: 10px 12px;
+    margin-top: 6px;
+    border-radius: 11px;
   }
 }
 
