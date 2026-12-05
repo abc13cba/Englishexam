@@ -1,36 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { mock2026SepG2Passages } from './content/mock2026SepG2'
 import {
-  applyFsrsRating,
-  isFsrsCardDue,
-  readAnkiProgress,
-  writeAnkiProgress,
-  type AnkiProgress,
-  type RatingLabel,
-} from './lib/fsrsScheduler'
-import type { FocusUnit, Passage } from './types'
+  buildRecallCards,
+  buildTitleCards,
+  isCardDue,
+  pickNextDueRecallIndex,
+  pickNextTitleIndex,
+  ratePipelineCard,
+  readPipelineCustomFocus,
+  readRecallProgress,
+  readTitleProgress,
+  titlePipelineOf,
+  writePipelineCustomFocus,
+  writeRecallProgress,
+  writeTitleProgress,
+  type CustomFocusUnit,
+  type RecallStyle,
+  type TitleLang,
+} from './lib/fsrsPipelines'
+import type { AnkiProgress, RatingLabel } from './lib/fsrsScheduler'
+import type { Passage } from './types'
 
 type Page = 'home' | 'passage' | 'practice'
 type SheetLayout = 'lr' | 'tb'
 type SheetGrouping = 'paired' | 'separate'
 type PracticeTab = 'arr' | 'ttl' | 'voc'
-type RecallStyle = 'meaning' | 'cloze'
-type TitleLang = 'en' | 'ko'
-
-type RecallItem = {
-  cardId: string
-  sentenceIndex: number
-  phrase: string
-  meaning: string
-  custom?: boolean
-}
-
-type CustomFocusUnit = {
-  id: string
-  sentenceIndex: number
-  phrase: string
-  meaning: string
-}
 
 type PendingSelection = {
   sentenceIndex: number
@@ -65,34 +59,8 @@ const LAST_PASSAGE_KEY = 'readon-last-passage'
 const RECALL_STYLE_KEY = 'readon-recall-style'
 const LAYOUT_KEY = 'readon-sheet-layout'
 const GROUPING_KEY = 'readon-sheet-grouping'
-const CUSTOM_FOCUS_KEY = 'readon-custom-focus'
 const TITLE_LANG_KEY = 'readon-title-lang'
 const RATING_LABELS: RatingLabel[] = ['다시', '어려움', '보통', '쉬움']
-
-function readCustomFocus(): Record<string, CustomFocusUnit[]> {
-  try {
-    const raw = JSON.parse(localStorage.getItem(CUSTOM_FOCUS_KEY) ?? '{}') as unknown
-    if (raw && typeof raw === 'object') return raw as Record<string, CustomFocusUnit[]>
-  } catch {
-    // Ignore malformed local custom focus cache.
-  }
-  return {}
-}
-
-function writeCustomFocus(map: Record<string, CustomFocusUnit[]>) {
-  localStorage.setItem(CUSTOM_FOCUS_KEY, JSON.stringify(map))
-}
-
-function modeCardId(baseCardId: string, style: RecallStyle) {
-  return `${baseCardId}:${style}`
-}
-
-function readModeCard(progress: AnkiProgress | undefined, baseCardId: string, style: RecallStyle) {
-  if (!progress) return undefined
-  const direct = progress.cards[modeCardId(baseCardId, style)]
-  if (direct) return direct
-  return style === 'cloze' ? progress.cards[baseCardId] : undefined
-}
 
 function todayKey(date = new Date()) {
   const y = date.getFullYear()
@@ -124,39 +92,6 @@ function passageNo(passage: Passage) {
   return (parts[parts.length - 1] ?? passage.label).trim()
 }
 
-function focusCardId(passageId: string, sentenceIndex: number, focus: FocusUnit) {
-  return focus.id ?? `${passageId}:${sentenceIndex}:${focus.phrase}`
-}
-
-function getRecallItems(passage: Passage, customUnits: CustomFocusUnit[] = []): RecallItem[] {
-  const items: RecallItem[] = []
-  passage.sentences.forEach((sentence, sentenceIndex) => {
-    sentence.focus.forEach((focus) => {
-      if (focus.phrase && sentence.en.includes(focus.phrase)) {
-        items.push({
-          cardId: focusCardId(passage.id, sentenceIndex, focus),
-          sentenceIndex,
-          phrase: focus.phrase,
-          meaning: focus.meaning,
-        })
-      }
-    })
-  })
-  customUnits.forEach((unit) => {
-    const sentence = passage.sentences[unit.sentenceIndex]
-    if (sentence && unit.phrase && sentence.en.includes(unit.phrase)) {
-      items.push({
-        cardId: unit.id,
-        sentenceIndex: unit.sentenceIndex,
-        phrase: unit.phrase,
-        meaning: unit.meaning,
-        custom: true,
-      })
-    }
-  })
-  return items.sort((a, b) => a.sentenceIndex - b.sentenceIndex)
-}
-
 function shuffle<T>(list: readonly T[]): T[] {
   const copy = list.slice()
   for (let i = copy.length - 1; i > 0; i -= 1) {
@@ -177,8 +112,13 @@ function buildArrQuestion(passages: Passage[]): ArrQuestion {
   }
 }
 
-function buildTtlQuestion(passages: Passage[]): TtlQuestion {
-  const passageIndex = Math.floor(Math.random() * passages.length)
+function buildTtlQuestion(
+  passages: Passage[],
+  lang: TitleLang,
+  progress: AnkiProgress,
+  excludeIndex?: number,
+): TtlQuestion {
+  const passageIndex = pickNextTitleIndex(lang, passages, progress, excludeIndex)
   const distractors = shuffle(passages.map((_, i) => i).filter((i) => i !== passageIndex)).slice(0, 3)
   return {
     passageIndex,
@@ -264,49 +204,56 @@ export default function App() {
   const [audioSentenceIndex, setAudioSentenceIndex] = useState(-1)
   const audioActiveRef = useRef(false)
 
-  // Recall mode (zero layout shift inside Passage view)
+  // Recall mode (2 completely independent pipelines: meaning vs cloze)
   const [recallMode, setRecallMode] = useState(false)
-  const [recallStyle, setRecallStyle] = useState<RecallStyle>(() => {
-    const saved = localStorage.getItem(RECALL_STYLE_KEY)
-    return saved === 'cloze' ? 'cloze' : 'meaning'
-  })
+  const [recallStyle, setRecallStyle] = useState<RecallStyle>(() =>
+    localStorage.getItem(RECALL_STYLE_KEY) === 'cloze' ? 'cloze' : 'meaning',
+  )
   const [recallCursor, setRecallCursor] = useState(0)
   const [revealed, setRevealed] = useState(false)
 
-  // FSRS progress & daily activity
-  const [progressByPassage, setProgressByPassage] = useState<Record<string, AnkiProgress>>(() => {
-    const map: Record<string, AnkiProgress> = {}
+  const [recallProgress, setRecallProgress] = useState<Record<RecallStyle, Record<string, AnkiProgress>>>(() => {
+    const meaning: Record<string, AnkiProgress> = {}
+    const cloze: Record<string, AnkiProgress> = {}
     passages.forEach((p) => {
-      map[p.id] = readAnkiProgress(OWNER_ID, p.id)
+      meaning[p.id] = readRecallProgress('meaning', OWNER_ID, p.id)
+      cloze[p.id] = readRecallProgress('cloze', OWNER_ID, p.id)
     })
-    return map
+    return { meaning, cloze }
   })
-  const [activity, setActivity] = useState<Record<string, number>>(() => readActivity())
-  const [customFocusByPassage, setCustomFocusByPassage] = useState<Record<string, CustomFocusUnit[]>>(() =>
-    readCustomFocus(),
-  )
-  const [pendingSelection, setPendingSelection] = useState<PendingSelection | null>(null)
-  const [pendingMeaning, setPendingMeaning] = useState('')
 
-  // Practice state
-  const [practiceTab, setPracticeTab] = useState<PracticeTab>('arr')
+  const [customFocus, setCustomFocus] = useState<Record<RecallStyle, Record<string, CustomFocusUnit[]>>>(() => ({
+    meaning: readPipelineCustomFocus('meaning'),
+    cloze: readPipelineCustomFocus('cloze'),
+  }))
+
+  // Title practice (2 completely independent FSRS pipelines: en vs ko)
   const [titleLang, setTitleLang] = useState<TitleLang>(() =>
     localStorage.getItem(TITLE_LANG_KEY) === 'ko' ? 'ko' : 'en',
   )
+  const [titleProgress, setTitleProgress] = useState<Record<TitleLang, AnkiProgress>>(() => ({
+    en: readTitleProgress('en', OWNER_ID),
+    ko: readTitleProgress('ko', OWNER_ID),
+  }))
+
+  const [activity, setActivity] = useState<Record<string, number>>(() => readActivity())
+  const [pendingSelection, setPendingSelection] = useState<PendingSelection | null>(null)
+  const [pendingMeaning, setPendingMeaning] = useState('')
+  const [pendingTarget, setPendingTarget] = useState<RecallStyle>(recallStyle)
+
+  // Practice state
+  const [practiceTab, setPracticeTab] = useState<PracticeTab>('arr')
   const [arrQ, setArrQ] = useState<ArrQuestion>(() => buildArrQuestion(passages))
-  const [ttlQ, setTtlQ] = useState<TtlQuestion>(() => buildTtlQuestion(passages))
+  const [ttlQ, setTtlQ] = useState<TtlQuestion>(() =>
+    buildTtlQuestion(passages, titleLang, titleProgress[titleLang]),
+  )
   const [vocQ, setVocQ] = useState<VocQuestion>(() => buildVocQuestion(passages))
 
-  const updateTitleLang = (next: TitleLang) => {
-    setTitleLang(next)
-    localStorage.setItem(TITLE_LANG_KEY, next)
-  }
-
   const currentPassage = passages[passageIndex] ?? passages[0]
-  const currentCustomUnits = customFocusByPassage[currentPassage.id] ?? []
-  const currentRecallItems = useMemo(
-    () => getRecallItems(currentPassage, customFocusByPassage[currentPassage.id] ?? []),
-    [currentPassage, customFocusByPassage],
+  const currentCustomUnits = customFocus[recallStyle][currentPassage.id] ?? []
+  const currentRecallCards = useMemo(
+    () => buildRecallCards(recallStyle, currentPassage, customFocus[recallStyle][currentPassage.id] ?? []),
+    [recallStyle, currentPassage, customFocus],
   )
 
   const clearSelection = useCallback(() => {
@@ -374,17 +321,24 @@ export default function App() {
       const phrase = raw.replace(/^[\s.,!?;:"'()]+|[\s.,!?;:"'()]+$/g, '')
       const sentence = currentPassage.sentences[sidx]
       if (!sentence || phrase.length < 2 || !sentence.en.includes(phrase)) return
+      setPendingTarget(recallStyle)
       setPendingSelection((prev) =>
         prev && prev.sentenceIndex === sidx && prev.phrase === phrase ? prev : { sentenceIndex: sidx, phrase },
       )
     }
     document.addEventListener('selectionchange', onSelectionChange)
     return () => document.removeEventListener('selectionchange', onSelectionChange)
-  }, [page, currentPassage])
+  }, [page, currentPassage, recallStyle])
 
   const addCustomFocus = () => {
     if (!pendingSelection) return
-    const exists = currentRecallItems.some(
+    const targetStyle = recallMode ? recallStyle : pendingTarget
+    const existingCards = buildRecallCards(
+      targetStyle,
+      currentPassage,
+      customFocus[targetStyle][currentPassage.id] ?? [],
+    )
+    const exists = existingCards.some(
       (item) =>
         item.sentenceIndex === pendingSelection.sentenceIndex &&
         item.phrase.toLowerCase() === pendingSelection.phrase.toLowerCase(),
@@ -394,25 +348,25 @@ export default function App() {
       return
     }
     const unit: CustomFocusUnit = {
-      id: `custom:${currentPassage.id}:${pendingSelection.sentenceIndex}:${Date.now()}`,
+      id: `custom:${targetStyle}:${currentPassage.id}:${pendingSelection.sentenceIndex}:${Date.now()}`,
       sentenceIndex: pendingSelection.sentenceIndex,
       phrase: pendingSelection.phrase,
       meaning: pendingMeaning.trim(),
     }
-    const nextMap = {
-      ...customFocusByPassage,
-      [currentPassage.id]: [...(customFocusByPassage[currentPassage.id] ?? []), unit],
+    const nextStyleMap = {
+      ...customFocus[targetStyle],
+      [currentPassage.id]: [...(customFocus[targetStyle][currentPassage.id] ?? []), unit],
     }
-    writeCustomFocus(nextMap)
-    setCustomFocusByPassage(nextMap)
+    writePipelineCustomFocus(targetStyle, nextStyleMap)
+    setCustomFocus((prev) => ({ ...prev, [targetStyle]: nextStyleMap }))
     clearSelection()
   }
 
-  const removeCustomFocus = (passageId: string, unitId: string) => {
-    const nextList = (customFocusByPassage[passageId] ?? []).filter((u) => u.id !== unitId)
-    const nextMap = { ...customFocusByPassage, [passageId]: nextList }
-    writeCustomFocus(nextMap)
-    setCustomFocusByPassage(nextMap)
+  const removeCustomFocus = (style: RecallStyle, passageId: string, unitId: string) => {
+    const nextList = (customFocus[style][passageId] ?? []).filter((u) => u.id !== unitId)
+    const nextStyleMap = { ...customFocus[style], [passageId]: nextList }
+    writePipelineCustomFocus(style, nextStyleMap)
+    setCustomFocus((prev) => ({ ...prev, [style]: nextStyleMap }))
   }
 
   const openPassage = (index: number) => {
@@ -446,23 +400,17 @@ export default function App() {
     speakFrom(currentPassage, 0)
   }
 
-  const pickFirstDueIndex = useCallback(
-    (style: RecallStyle) => {
-      const progress = progressByPassage[currentPassage.id]
-      const firstDue = currentRecallItems.findIndex((item) =>
-        isFsrsCardDue(readModeCard(progress, item.cardId, style)),
-      )
-      return firstDue >= 0 ? firstDue : 0
-    },
-    [currentPassage.id, currentRecallItems, progressByPassage],
-  )
-
   const toggleRecall = () => {
     stopAudio()
     setRecallMode((prev) => {
       const next = !prev
       if (next) {
-        setRecallCursor(pickFirstDueIndex(recallStyle))
+        const cards = buildRecallCards(
+          recallStyle,
+          currentPassage,
+          customFocus[recallStyle][currentPassage.id] ?? [],
+        )
+        setRecallCursor(pickNextDueRecallIndex(cards, recallProgress[recallStyle][currentPassage.id]))
         setRevealed(false)
       }
       return next
@@ -473,34 +421,44 @@ export default function App() {
     if (style === recallStyle) return
     setRecallStyle(style)
     localStorage.setItem(RECALL_STYLE_KEY, style)
-    setRecallCursor(pickFirstDueIndex(style))
+    const cards = buildRecallCards(style, currentPassage, customFocus[style][currentPassage.id] ?? [])
+    setRecallCursor(pickNextDueRecallIndex(cards, recallProgress[style][currentPassage.id]))
     setRevealed(false)
   }
 
-  const activeRecallItem =
-    recallMode && currentRecallItems.length > 0
-      ? currentRecallItems[recallCursor % currentRecallItems.length]
+  const activeRecallCard =
+    recallMode && currentRecallCards.length > 0
+      ? currentRecallCards[recallCursor % currentRecallCards.length]
       : null
 
   const rateRecall = useCallback(
     (rating: RatingLabel) => {
-      if (!activeRecallItem) return
+      if (!activeRecallCard) return
       const now = new Date()
-      const prev = progressByPassage[currentPassage.id] ?? readAnkiProgress(OWNER_ID, currentPassage.id)
-      const prevCard = readModeCard(prev, activeRecallItem.cardId, recallStyle)
-      const nextCard = applyFsrsRating(prevCard, rating, now)
+      const prev =
+        recallProgress[recallStyle][currentPassage.id] ??
+        readRecallProgress(recallStyle, OWNER_ID, currentPassage.id)
+      const nextCard = ratePipelineCard(activeRecallCard.pipeline, prev.cards[activeRecallCard.cardId], rating, now)
       const nextProgress: AnkiProgress = {
         ...prev,
         updatedAt: now.toISOString(),
-        cards: { ...prev.cards, [modeCardId(activeRecallItem.cardId, recallStyle)]: nextCard },
+        cards: { ...prev.cards, [activeRecallCard.cardId]: nextCard },
       }
-      writeAnkiProgress(OWNER_ID, currentPassage.id, nextProgress)
-      setProgressByPassage((map) => ({ ...map, [currentPassage.id]: nextProgress }))
+      writeRecallProgress(recallStyle, OWNER_ID, currentPassage.id, nextProgress)
+      setRecallProgress((map) => ({
+        ...map,
+        [recallStyle]: { ...map[recallStyle], [currentPassage.id]: nextProgress },
+      }))
       setActivity(recordActivity(1))
-      setRecallCursor((c) => (c + 1) % currentRecallItems.length)
+      const nextDue = pickNextDueRecallIndex(currentRecallCards, nextProgress, now)
+      setRecallCursor(
+        nextDue === recallCursor % currentRecallCards.length
+          ? (recallCursor + 1) % currentRecallCards.length
+          : nextDue,
+      )
       setRevealed(false)
     },
-    [activeRecallItem, currentPassage.id, currentRecallItems.length, progressByPassage, recallStyle],
+    [activeRecallCard, currentPassage.id, currentRecallCards, recallCursor, recallProgress, recallStyle],
   )
 
   useEffect(() => {
@@ -522,7 +480,40 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [page, recallMode, revealed, rateRecall])
 
-  // Home derived metrics
+  // Title practice independent FSRS handlers
+  const updateTitleLang = (nextLang: TitleLang) => {
+    if (nextLang === titleLang) return
+    setTitleLang(nextLang)
+    localStorage.setItem(TITLE_LANG_KEY, nextLang)
+    setTtlQ(buildTtlQuestion(passages, nextLang, titleProgress[nextLang]))
+  }
+
+  const answerTitleQuestion = (optPassageIdx: number) => {
+    if (ttlQ.picked !== null) return
+    const isCorrect = optPassageIdx === ttlQ.passageIndex
+    const targetPassage = passages[ttlQ.passageIndex]
+    const now = new Date()
+    const prev = titleProgress[titleLang]
+    const pipeline = titlePipelineOf(titleLang)
+    const nextCard = ratePipelineCard(pipeline, prev.cards[targetPassage.id], isCorrect ? '보통' : '다시', now)
+    const nextProgress: AnkiProgress = {
+      ...prev,
+      updatedAt: now.toISOString(),
+      cards: { ...prev.cards, [targetPassage.id]: nextCard },
+    }
+    writeTitleProgress(titleLang, OWNER_ID, nextProgress)
+    setTitleProgress((map) => ({ ...map, [titleLang]: nextProgress }))
+    setTtlQ((prevQ) => ({ ...prevQ, picked: optPassageIdx }))
+    setActivity(recordActivity(1))
+  }
+
+  const titleDueCount = useMemo(() => {
+    const cards = buildTitleCards(titleLang, passages)
+    const prog = titleProgress[titleLang]
+    return cards.filter((c) => isCardDue(prog.cards[c.cardId])).length
+  }, [titleLang, passages, titleProgress])
+
+  // Home derived metrics across all independent pipelines
   const stats = useMemo(() => {
     let totalDue = 0
     let totalUnits = 0
@@ -530,39 +521,55 @@ export default function App() {
     let inProgressPassages = 0
 
     const perPassage = passages.map((p) => {
-      const items = getRecallItems(p, customFocusByPassage[p.id] ?? [])
-      const prog = progressByPassage[p.id]
+      const mCards = buildRecallCards('meaning', p, customFocus.meaning[p.id] ?? [])
+      const cCards = buildRecallCards('cloze', p, customFocus.cloze[p.id] ?? [])
+      const mProg = recallProgress.meaning[p.id]
+      const cProg = recallProgress.cloze[p.id]
+
       let reviewed = 0
       let meaningMastered = 0
       let clozeMastered = 0
       let due = 0
-      items.forEach((item) => {
-        const mCard = readModeCard(prog, item.cardId, 'meaning')
-        const cCard = readModeCard(prog, item.cardId, 'cloze')
-        if (mCard) {
+
+      mCards.forEach((item) => {
+        const card = mProg?.cards[item.cardId]
+        if (card) {
           reviewed += 1
-          if (!isFsrsCardDue(mCard)) meaningMastered += 1
-          else due += 1
-        } else {
-          due += 1
-        }
-        if (cCard) {
-          reviewed += 1
-          if (!isFsrsCardDue(cCard)) clozeMastered += 1
+          if (!isCardDue(card)) meaningMastered += 1
           else due += 1
         } else {
           due += 1
         }
       })
-      totalUnits += items.length
+
+      cCards.forEach((item) => {
+        const card = cProg?.cards[item.cardId]
+        if (card) {
+          reviewed += 1
+          if (!isCardDue(card)) clozeMastered += 1
+          else due += 1
+        } else {
+          due += 1
+        }
+      })
+
+      totalUnits += Math.max(mCards.length, cCards.length)
       totalDue += due
-      const totalCards = items.length * 2
+      const totalCards = mCards.length + cCards.length
       const totalMastered = meaningMastered + clozeMastered
       const status: 'done' | 'half' | '' =
         totalCards > 0 && totalMastered === totalCards ? 'done' : reviewed > 0 ? 'half' : ''
       if (status === 'done') donePassages += 1
       else if (status === 'half') inProgressPassages += 1
-      return { total: items.length, meaningMastered, clozeMastered, totalMastered, totalCards, status }
+      return {
+        meaningTotal: mCards.length,
+        clozeTotal: cCards.length,
+        meaningMastered,
+        clozeMastered,
+        totalMastered,
+        totalCards,
+        status,
+      }
     })
 
     // 28-day heatmap & streak
@@ -584,10 +591,11 @@ export default function App() {
     }
 
     return { totalDue, totalUnits, donePassages, inProgressPassages, perPassage, days, streak }
-  }, [passages, progressByPassage, activity, customFocusByPassage])
+  }, [passages, recallProgress, customFocus, activity])
 
   const currentStat = stats.perPassage[passageIndex] ?? {
-    total: 0,
+    meaningTotal: 0,
+    clozeTotal: 0,
     meaningMastered: 0,
     clozeMastered: 0,
     totalMastered: 0,
@@ -599,10 +607,11 @@ export default function App() {
 
   const startPractice = (tab: PracticeTab) => {
     stopAudio()
+    clearSelection()
     setPracticeTab(tab)
     setPage('practice')
     if (tab === 'arr') setArrQ(buildArrQuestion(passages))
-    if (tab === 'ttl') setTtlQ(buildTtlQuestion(passages))
+    if (tab === 'ttl') setTtlQ(buildTtlQuestion(passages, titleLang, titleProgress[titleLang]))
     if (tab === 'voc') setVocQ(buildVocQuestion(passages))
   }
 
@@ -648,7 +657,7 @@ export default function App() {
                     지문 열기 →
                   </button>
                   <span className="label num">
-                    해석 {currentStat.meaningMastered}/{currentStat.total} · 빈칸 {currentStat.clozeMastered}/{currentStat.total}
+                    해석 {currentStat.meaningMastered}/{currentStat.meaningTotal} · 빈칸 {currentStat.clozeMastered}/{currentStat.clozeTotal}
                   </span>
                 </div>
               </section>
@@ -658,11 +667,11 @@ export default function App() {
                 <div>
                   <button className="row" onClick={() => startPractice('arr')}>
                     <span>무작위 배열</span>
-                    <span>문장 순서</span>
+                    <span>전체 문장</span>
                   </button>
                   <button className="row" onClick={() => startPractice('ttl')}>
                     <span>제목 판단</span>
-                    <span>{passages.length}개 제목</span>
+                    <span>영어·한글 FSRS</span>
                   </button>
                   <button className="row" onClick={() => startPractice('voc')}>
                     <span>어휘 의미</span>
@@ -736,7 +745,7 @@ export default function App() {
 
             {currentCustomUnits.length > 0 && (
               <div className="custom-bar" aria-label="내가 추가한 표현">
-                <span className="label">내 표현</span>
+                <span className="label">내 표현 ({recallStyle === 'meaning' ? '해석' : '빈칸'})</span>
                 {currentCustomUnits.map((unit) => (
                   <span key={unit.id} className="custom-pill">
                     <span>
@@ -745,7 +754,7 @@ export default function App() {
                     </span>
                     <button
                       aria-label={`${unit.phrase} 삭제`}
-                      onClick={() => removeCustomFocus(currentPassage.id, unit.id)}
+                      onClick={() => removeCustomFocus(recallStyle, currentPassage.id, unit.id)}
                     >
                       ✕
                     </button>
@@ -757,7 +766,7 @@ export default function App() {
             {grouping === 'paired' ? (
               <div className={`sheet ${layout} paired ${showNumbers ? '' : 'hideN'}`}>
                 {currentPassage.sentences.map((sentence, idx) => {
-                  const isRecallSentence = activeRecallItem?.sentenceIndex === idx
+                  const isRecallSentence = activeRecallCard?.sentenceIndex === idx
                   const isPlayingSentence = audioSentenceIndex === idx
                   const mode = !isRecallSentence
                     ? 'plain'
@@ -779,9 +788,9 @@ export default function App() {
                       >
                         <span className="s" data-sidx={idx}>
                           <span className="n num">{idx + 1}</span>
-                          {renderPhraseParts(sentence.en, activeRecallItem?.phrase ?? '', mode)}
-                          {isRecallSentence && revealed && activeRecallItem.meaning && (
-                            <span className="mtag reveal">{activeRecallItem.meaning}</span>
+                          {renderPhraseParts(sentence.en, activeRecallCard?.phrase ?? '', mode)}
+                          {isRecallSentence && revealed && activeRecallCard.meaning && (
+                            <span className="mtag reveal">{activeRecallCard.meaning}</span>
                           )}
                         </span>
                       </div>
@@ -804,7 +813,7 @@ export default function App() {
                 <div className="col en">
                   <div className="prose">
                     {currentPassage.sentences.map((sentence, idx) => {
-                      const isRecallSentence = activeRecallItem?.sentenceIndex === idx
+                      const isRecallSentence = activeRecallCard?.sentenceIndex === idx
                       const isPlayingSentence = audioSentenceIndex === idx
                       const mode = !isRecallSentence
                         ? 'plain'
@@ -823,9 +832,9 @@ export default function App() {
                             }}
                           >
                             <span className="n num">{idx + 1}</span>
-                            {renderPhraseParts(sentence.en, activeRecallItem?.phrase ?? '', mode)}
-                            {isRecallSentence && revealed && activeRecallItem.meaning && (
-                              <span className="mtag reveal">{activeRecallItem.meaning}</span>
+                            {renderPhraseParts(sentence.en, activeRecallCard?.phrase ?? '', mode)}
+                            {isRecallSentence && revealed && activeRecallCard.meaning && (
+                              <span className="mtag reveal">{activeRecallCard.meaning}</span>
                             )}
                           </span>{' '}
                         </span>
@@ -837,7 +846,7 @@ export default function App() {
                 <div className="col ko">
                   <div className="prose">
                     {currentPassage.sentences.map((sentence, idx) => {
-                      const isRecallSentence = activeRecallItem?.sentenceIndex === idx
+                      const isRecallSentence = activeRecallCard?.sentenceIndex === idx
                       const isPlayingSentence = audioSentenceIndex === idx
                       return (
                         <span key={idx}>
@@ -864,7 +873,7 @@ export default function App() {
         {page === 'practice' && (
           <>
             <h1>유형연습</h1>
-            <p className="sub">{passages.length}개 지문에서 무작위로 출제돼요</p>
+            <p className="sub">{passages.length}개 지문에서 출제돼요</p>
             <div className="tabs" role="tablist">
               <button className={practiceTab === 'arr' ? 'on' : ''} onClick={() => startPractice('arr')}>
                 무작위 배열
@@ -983,7 +992,9 @@ export default function App() {
                           한글 제목
                         </button>
                       </span>
-                      <span className="label">{passageNo(passages[ttlQ.passageIndex])}</span>
+                      <span className="label num">
+                        {passageNo(passages[ttlQ.passageIndex])} · 복습 {titleDueCount}/{passages.length}
+                      </span>
                     </div>
                   </div>
                   <p className="qexcerpt">
@@ -1002,11 +1013,7 @@ export default function App() {
                       <button
                         key={optPassageIdx}
                         className={`opt ${cls}`}
-                        onClick={() => {
-                          if (ttlQ.picked !== null) return
-                          setTtlQ((prev) => ({ ...prev, picked: optPassageIdx }))
-                          setActivity(recordActivity(1))
-                        }}
+                        onClick={() => answerTitleQuestion(optPassageIdx)}
                       >
                         <b className="num">{idx + 1}</b>
                         <span>
@@ -1016,7 +1023,12 @@ export default function App() {
                     )
                   })}
                   {ttlQ.picked !== null && (
-                    <button className="next" onClick={() => setTtlQ(buildTtlQuestion(passages))}>
+                    <button
+                      className="next"
+                      onClick={() =>
+                        setTtlQ(buildTtlQuestion(passages, titleLang, titleProgress[titleLang], ttlQ.passageIndex))
+                      }
+                    >
                       다음 문제
                     </button>
                   )}
@@ -1078,6 +1090,28 @@ export default function App() {
             <span className="sel-phrase" title={pendingSelection.phrase}>
               {pendingSelection.phrase}
             </span>
+            {!recallMode && (
+              <span className="subtabs" role="tablist" aria-label="추가할 체화 파이프라인">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={pendingTarget === 'meaning'}
+                  className={pendingTarget === 'meaning' ? 'on' : ''}
+                  onClick={() => setPendingTarget('meaning')}
+                >
+                  해석
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={pendingTarget === 'cloze'}
+                  className={pendingTarget === 'cloze' ? 'on' : ''}
+                  onClick={() => setPendingTarget('cloze')}
+                >
+                  빈칸
+                </button>
+              </span>
+            )}
             <input
               className="sel-input"
               type="text"
@@ -1086,7 +1120,7 @@ export default function App() {
               onChange={(event) => setPendingMeaning(event.target.value)}
             />
             <button type="submit" className="sel-add">
-              + 체화 추가
+              + {(recallMode ? recallStyle : pendingTarget) === 'meaning' ? '해석' : '빈칸'} 추가
             </button>
             <button type="button" className="sel-close" aria-label="취소" onClick={clearSelection}>
               ✕
@@ -1127,7 +1161,7 @@ export default function App() {
                 </button>
               )}
               <span className={`msg num ${revealed ? 'only-d' : ''}`}>
-                {currentRecallItems.length > 0 ? `${(recallCursor % currentRecallItems.length) + 1} / ${currentRecallItems.length}` : '0 / 0'}
+                {currentRecallCards.length > 0 ? `${(recallCursor % currentRecallCards.length) + 1} / ${currentRecallCards.length}` : '0 / 0'}
               </span>
               <span className={`sep ${revealed ? 'only-d' : ''}`} />
               {revealed ? (
@@ -1197,7 +1231,7 @@ export default function App() {
               <button className={audioPlaying ? 'on' : ''} onClick={toggleAudio}>
                 {audioPlaying ? '■ 정지' : '▶ 음성'}
               </button>
-              <button className="go" onClick={toggleRecall} disabled={currentRecallItems.length === 0}>
+              <button className="go" onClick={toggleRecall} disabled={currentRecallCards.length === 0}>
                 체화
               </button>
             </div>
