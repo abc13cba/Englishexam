@@ -32,10 +32,10 @@
 
 | 과 ID | 표기 | 대제목 | 소제목 단위 (`sectionId` / 표기) | 문장 수 |
 |---|---|---|---|---:|
-| `tb-neungyul-2-l2` | `2과` | Science Is for Everyone | `2과-도입` (S0~S5) | 6 |
+| `tb-neungyul-2-l2` | `2과` | The World of Scientific Discovery | `2과-Science Is for Everyone` (S0~S5) | 6 |
 | | | | `2과-Classifying Galaxies` (S6~S32) | 27 |
 | | | | `2과-Chasing Steve` (S33~S59) | 27 |
-| `tb-neungyul-2-l4` | `4과` | Breaking the Cycle: Solutions to E-waste | `4과-도입` (S0~S15) | 16 |
+| `tb-neungyul-2-l4` | `4과` | Create a Greener Tomorrow | `4과-Breaking the Cycle: Solutions to E-waste` (S0~S15) | 16 |
 | | | | `4과-Right-to-Repair Movement: Empowering Consumers` (S16~S29) | 14 |
 | | | | `4과-Repairability Index: Information at a Glance` (S30~S40) | 11 |
 | | | | `4과-Repair Cafés: It takes a Community` (S41~S59) | 19 |
@@ -49,9 +49,9 @@
 | 기능 | 모의고사 단위 & 표기 | 교과서 단위 & 표기 |
 |---|---|---|
 | **지문 읽기 / 음성 / 체화** | 지문 1개 통째 (`31번`) | 과 1개 통째, 본문 내 소제목 표시 (`2과`, `4과`) |
-| **무작위 배열** | 지문 전체 문장 (`31번`) | **한 소제목에 걸리는 내용 통째로** (`2과-Classifying Galaxies`, `4과-Repair Cafés: It takes a Community` 등 7개 단위) |
-| **제목 판단 (영어/한글)** | 지문 전체 (`31번`, 5지선다) | **과 전체 통째로** (`2과`, `4과`, 5지선다) |
-| **어휘 변형 (유의어·반의어·꼬인어)** | 지문 전체 (`31번`) | **소제목별** (`2과-도입`, `2과-Classifying Galaxies` 등 7개 단위) |
+| **무작위 배열** | `전체` 또는 특정 지문 선택 (`전체`, `18번`, `20번`…), 지문 전체 문장 + 독립 FSRS | `전체` 또는 특정 소제목 선택 (`2과-Science Is for Everyone` 등 7개 단위), 소제목 통째로 + 독립 FSRS |
+| **제목 판단 (영어/한글)** | 지문 전체 (`31번`, 5지선다) + 독립 FSRS | **과 전체 통째로** (`2과`, `4과`, 5지선다) + 독립 FSRS |
+| **어휘 변형 (유의어·반의어·꼬인어)** | `전체` 또는 특정 지문 선택 (`전체`, `18번`, `20번`…) + 독립 FSRS | `전체` 또는 특정 소제목 선택 (`2과-Science Is for Everyone` 등 7개 단위) + 독립 FSRS |
 
 ---
 

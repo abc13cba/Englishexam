@@ -16,6 +16,7 @@ import {
   pickNextTitleIndex,
   pickNextVocabSectionIndex,
   ratePipelineCard,
+  readArrangeProgress,
   readDailyNewCounts,
   readPipelineCustomFocus,
   readPipelineTrash,
@@ -24,6 +25,7 @@ import {
   readUserGrade,
   readVocabProgress,
   titlePipelineOf,
+  writeArrangeProgress,
   writeDailyNewCounts,
   writePipelineCustomFocus,
   writePipelineTrash,
@@ -43,6 +45,7 @@ type Page = 'home' | 'passage' | 'practice'
 type SheetLayout = 'lr' | 'tb'
 type SheetGrouping = 'paired' | 'separate'
 type PracticeTab = 'arr' | 'ttl' | 'voc'
+type PracticeFilter = 'all' | number
 
 type PendingSelection = {
   sentenceIndex: number
@@ -50,6 +53,7 @@ type PendingSelection = {
 }
 
 type ArrQuestion = {
+  sectionIndex: number
   section: PracticeSection
   answers: string[]
   pool: { text: string; index: number }[]
@@ -148,14 +152,19 @@ function shuffle<T>(list: readonly T[]): T[] {
   return copy
 }
 
-function buildArrQuestion(sections: PracticeSection[], fixedSectionIndex?: number): ArrQuestion {
-  const idx =
-    fixedSectionIndex !== undefined && sections[fixedSectionIndex]
-      ? fixedSectionIndex
-      : Math.floor(Math.random() * sections.length)
-  const section = sections[idx] ?? sections[0]
+function buildArrQuestion(
+  sections: PracticeSection[],
+  progress: AnkiProgress,
+  options?: { fixedSectionIndex?: number; excludeSectionIndex?: number },
+): ArrQuestion {
+  const sectionIndex =
+    options?.fixedSectionIndex !== undefined && sections[options.fixedSectionIndex]
+      ? options.fixedSectionIndex
+      : pickNextVocabSectionIndex(sections, progress, options?.excludeSectionIndex)
+  const section = sections[sectionIndex] ?? sections[0]
   const answers = section.sentences.map((s) => s.en)
   return {
+    sectionIndex,
     section,
     answers,
     pool: shuffle(answers.map((text, index) => ({ text, index }))),
@@ -413,17 +422,19 @@ export default function App() {
     ko: readTitleProgress('ko', OWNER_ID),
   }))
 
-  // Vocab transformation practice (independent FSRS pipeline)
+  // Vocab transformation & arrangement practice (independent FSRS pipelines)
   const [vocabProgress, setVocabProgress] = useState<AnkiProgress>(() => readVocabProgress(OWNER_ID))
+  const [arrangeProgress, setArrangeProgress] = useState<AnkiProgress>(() => readArrangeProgress(OWNER_ID))
 
   const [activity, setActivity] = useState<Record<string, number>>(() => readActivity())
   const [pendingSelection, setPendingSelection] = useState<PendingSelection | null>(null)
   const [pendingMeaning, setPendingMeaning] = useState('')
   const [pendingTarget, setPendingTarget] = useState<RecallStyle>(recallStyle)
 
-  // Practice state
+  // Practice state ('all' = FSRS across all sections; number = locked to that specific section while still updating FSRS)
   const [practiceTab, setPracticeTab] = useState<PracticeTab>('arr')
-  const [arrQ, setArrQ] = useState<ArrQuestion>(() => buildArrQuestion(sourceSections))
+  const [practiceFilter, setPracticeFilter] = useState<PracticeFilter>('all')
+  const [arrQ, setArrQ] = useState<ArrQuestion>(() => buildArrQuestion(sourceSections, arrangeProgress))
   const [ttlQ, setTtlQ] = useState<TtlQuestion>(() =>
     buildTtlQuestion(sourcePassages, titleLang, titleProgress[titleLang]),
   )
@@ -517,7 +528,8 @@ export default function App() {
       setActivePassageId(nextPassages[0].id)
       localStorage.setItem(LAST_PASSAGE_KEY, nextPassages[0].id)
     }
-    setArrQ(buildArrQuestion(nextSections))
+    setPracticeFilter('all')
+    setArrQ(buildArrQuestion(nextSections, arrangeProgress))
     setTtlQ(buildTtlQuestion(nextPassages, titleLang, titleProgress[titleLang]))
     setVocQ(buildVocQuestion(nextSections, vocabProgress, userGrade))
   }
@@ -527,7 +539,11 @@ export default function App() {
     writeUserGrade(nextGrade)
     setRecallCursor(0)
     setRevealed(false)
-    setVocQ(buildVocQuestion(sourceSections, vocabProgress, nextGrade))
+    setVocQ(
+      buildVocQuestion(sourceSections, vocabProgress, nextGrade, {
+        fixedSectionIndex: typeof practiceFilter === 'number' ? practiceFilter : undefined,
+      }),
+    )
   }
 
   useEffect(() => {
@@ -965,14 +981,48 @@ export default function App() {
   const lastPercent =
     lastStat.totalCards > 0 ? Math.round((lastStat.totalMastered / lastStat.totalCards) * 100) : 0
 
+  const arrangeDueCount = useMemo(
+    () => sourceSections.filter((s) => isCardDue(arrangeProgress.cards[s.sectionId])).length,
+    [sourceSections, arrangeProgress],
+  )
+
+  const recordArrangeResult = (sectionId: string, allCorrect: boolean) => {
+    const now = new Date()
+    const nextCard = ratePipelineCard(
+      'arrange',
+      arrangeProgress.cards[sectionId],
+      allCorrect ? '보통' : '다시',
+      now,
+    )
+    const nextProgress: AnkiProgress = {
+      ...arrangeProgress,
+      updatedAt: now.toISOString(),
+      cards: { ...arrangeProgress.cards, [sectionId]: nextCard },
+    }
+    writeArrangeProgress(OWNER_ID, nextProgress)
+    setArrangeProgress(nextProgress)
+    setActivity(recordActivity(1))
+  }
+
+  const selectPracticeFilter = (nextFilter: PracticeFilter) => {
+    setPracticeFilter(nextFilter)
+    const fixed = typeof nextFilter === 'number' ? nextFilter : undefined
+    if (practiceTab === 'arr') {
+      setArrQ(buildArrQuestion(sourceSections, arrangeProgress, { fixedSectionIndex: fixed }))
+    } else if (practiceTab === 'voc') {
+      setVocQ(buildVocQuestion(sourceSections, vocabProgress, userGrade, { fixedSectionIndex: fixed }))
+    }
+  }
+
   const startPractice = (tab: PracticeTab) => {
     stopAudio()
     clearSelection()
     setPracticeTab(tab)
     setPage('practice')
-    if (tab === 'arr') setArrQ(buildArrQuestion(sourceSections))
+    const fixed = typeof practiceFilter === 'number' ? practiceFilter : undefined
+    if (tab === 'arr') setArrQ(buildArrQuestion(sourceSections, arrangeProgress, { fixedSectionIndex: fixed }))
     if (tab === 'ttl') setTtlQ(buildTtlQuestion(sourcePassages, titleLang, titleProgress[titleLang]))
-    if (tab === 'voc') setVocQ(buildVocQuestion(sourceSections, vocabProgress, userGrade))
+    if (tab === 'voc') setVocQ(buildVocQuestion(sourceSections, vocabProgress, userGrade, { fixedSectionIndex: fixed }))
   }
 
   return (
@@ -1323,13 +1373,23 @@ export default function App() {
               </div>
             </div>
 
-            {source === '교과서' && practiceTab !== 'ttl' && (
-              <div className="pick sec-pick" role="tablist" aria-label="교과서 소제목 선택">
+            {practiceTab !== 'ttl' && (
+              <div
+                className="pick sec-pick"
+                role="tablist"
+                aria-label={source === '교과서' ? '교과서 소제목 선택' : '모의고사 지문 선택'}
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={practiceFilter === 'all'}
+                  className={practiceFilter === 'all' ? 'on' : ''}
+                  onClick={() => selectPracticeFilter('all')}
+                >
+                  전체
+                </button>
                 {sourceSections.map((sec, idx) => {
-                  const isActive =
-                    practiceTab === 'arr'
-                      ? arrQ.section.sectionId === sec.sectionId
-                      : vocQ.sectionIndex === idx
+                  const isActive = practiceFilter === idx
                   const shortLabel = sec.label.split(':')[0].replace('-', ' · ')
                   return (
                     <button
@@ -1338,17 +1398,7 @@ export default function App() {
                       role="tab"
                       aria-selected={isActive}
                       className={`num ${isActive ? 'on' : ''}`}
-                      onClick={() => {
-                        if (practiceTab === 'arr') {
-                          setArrQ(buildArrQuestion(sourceSections, idx))
-                        } else {
-                          setVocQ(
-                            buildVocQuestion(sourceSections, vocabProgress, userGrade, {
-                              fixedSectionIndex: idx,
-                            }),
-                          )
-                        }
-                      }}
+                      onClick={() => selectPracticeFilter(idx)}
                     >
                       {shortLabel}
                     </button>
@@ -1367,7 +1417,7 @@ export default function App() {
                     <div className="qmeta">
                       <h2>문장을 순서대로 누르세요</h2>
                       <span className="label num">
-                        {arrQ.section.label} · {arrQ.picked.length} / {arrQ.answers.length}문장
+                        {arrQ.section.label} · {arrQ.picked.length}/{arrQ.answers.length}문장 · 복습 {arrangeDueCount}/{sourceSections.length}
                       </span>
                     </div>
                     {arrQ.answers.map((_, slotIdx) => {
@@ -1406,7 +1456,10 @@ export default function App() {
                             if (arrQ.picked.includes(item.index)) return
                             const nextPicked = [...arrQ.picked, item.index]
                             setArrQ((prev) => ({ ...prev, picked: nextPicked }))
-                            if (nextPicked.length === arrQ.answers.length) setActivity(recordActivity(1))
+                            if (nextPicked.length === arrQ.answers.length) {
+                              const allOk = nextPicked.every((g, i) => g === i)
+                              recordArrangeResult(arrQ.section.sectionId, allOk)
+                            }
                           }}
                         >
                           <b>{idx < 26 ? String.fromCharCode(65 + idx) : String(idx + 1)}</b>
@@ -1430,8 +1483,21 @@ export default function App() {
                               다시 풀기
                             </button>
                           )}
-                          <button className="next" onClick={() => setArrQ(buildArrQuestion(sourceSections))}>
-                            다음 문제
+                          <button
+                            className="next"
+                            onClick={() =>
+                              setArrQ(
+                                buildArrQuestion(
+                                  sourceSections,
+                                  arrangeProgress,
+                                  typeof practiceFilter === 'number'
+                                    ? { fixedSectionIndex: practiceFilter }
+                                    : { excludeSectionIndex: arrQ.sectionIndex },
+                                ),
+                              )
+                            }
+                          >
+                            {typeof practiceFilter === 'number' ? '다시 섞어 풀기' : '다음 문제'}
                           </button>
                         </div>
                       </>
@@ -1638,19 +1704,21 @@ export default function App() {
                           >
                             같은 {source === '교과서' ? '소제목' : '지문'} 새 변형
                           </button>
-                          <button
-                            type="button"
-                            className="next"
-                            onClick={() =>
-                              setVocQ(
-                                buildVocQuestion(sourceSections, vocabProgress, userGrade, {
-                                  excludeSectionIndex: vocQ.sectionIndex,
-                                }),
-                              )
-                            }
-                          >
-                            다음 {source === '교과서' ? '소제목' : '지문'}
-                          </button>
+                          {practiceFilter === 'all' && (
+                            <button
+                              type="button"
+                              className="next"
+                              onClick={() =>
+                                setVocQ(
+                                  buildVocQuestion(sourceSections, vocabProgress, userGrade, {
+                                    excludeSectionIndex: vocQ.sectionIndex,
+                                  }),
+                                )
+                              }
+                            >
+                              다음 {source === '교과서' ? '소제목' : '지문'}
+                            </button>
+                          )}
                         </div>
                       </>
                     )}

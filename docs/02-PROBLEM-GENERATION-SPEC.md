@@ -22,7 +22,7 @@
 
 ### 1.1 출제 단위
 - **모의고사**: 지문 1개 통째 (`18번` ~ `41~42번`, 21개)
-- **교과서**: **소제목별** (`2과-도입`, `2과-Classifying Galaxies`, `2과-Chasing Steve`, `4과-도입`, `4과-Right-to-Repair Movement: Empowering Consumers`, `4과-Repairability Index: Information at a Glance`, `4과-Repair Cafés: It takes a Community`, 7개)
+- **교과서**: **소제목별** (`2과-Science Is for Everyone`, `2과-Classifying Galaxies`, `2과-Chasing Steve`, `4과-Breaking the Cycle: Solutions to E-waste`, `4과-Right-to-Repair Movement: Empowering Consumers`, `4과-Repairability Index: Information at a Glance`, `4과-Repair Cafés: It takes a Community`, 7개)
 
 ### 1.2 변형 대상 표현 선정 규칙 (합집합)
 1. **포함 조건**: 해당 지문/소제목 내 표현 중 `grade <= max(4, userGrade)` **또는** `isKeyword === true`인 표현의 **합집합**을 후보 풀로 삼습니다.
@@ -98,7 +98,7 @@ weight(w) = Math.pow((w + 0.5) / (N + 1), 1.4) * Math.pow(1 - (w + 0.5) / (N + 1
 
 ### 3.1 출제 단위
 - **모의고사**: 지문 전체 문장 (`18번` ~ `41~42번`, 5~12문장)
-- **교과서**: **소제목별 전체 문장** (`2과-도입` 6문장, `2과-Classifying Galaxies` 27문장, `2과-Chasing Steve` 27문장, `4과-도입` 16문장, `4과-Right-to-Repair...` 14문장, `4과-Repairability Index...` 11문장, `4과-Repair Cafés...` 19문장)
+- **교과서**: **소제목별 전체 문장** (`2과-Science Is for Everyone` 6문장, `2과-Classifying Galaxies` 27문장, `2과-Chasing Steve` 27문장, `4과-Breaking the Cycle: Solutions to E-waste` 16문장, `4과-Right-to-Repair...` 14문장, `4과-Repairability Index...` 11문장, `4과-Repair Cafés...` 19문장)
 
 ### 3.2 LLM 생성 해설 메타데이터
 배열 자체는 원문 전체 문장을 무작위 셔플하여 출제하되, 채점 후 학생이 **왜 이 순서인지** 체득할 수 있도록 각 문장에 연결 단서를 자동 생성합니다:

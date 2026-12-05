@@ -61,7 +61,7 @@ $$
 
 ---
 
-## 3. 독립 FSRS 파이프라인 (5개 완전 분리)
+## 3. 독립 FSRS 파이프라인 (6개 완전 분리)
 
 모든 학습 모드는 **스케줄러 인스턴스·저장소 키·카드 생성 파이프라인·복습 큐**를 완전히 분리합니다.
 
@@ -72,6 +72,9 @@ $$
 | `title-en` | 제목 판단 · 영어 | `readon-fsrs:title-en:{owner}` | 지문/과 ID |
 | `title-ko` | 제목 판단 · 한글 | `readon-fsrs:title-ko:{owner}` | 지문/과 ID |
 | `vocab-transform` | 어휘 변형 | `readon-fsrs:vocab-transform:{owner}` | 모의고사 지문 ID / 교과서 소제목 ID |
+| `arrange` | 무작위 배열 | `readon-fsrs:arrange:{owner}` | 모의고사 지문 ID / 교과서 소제목 ID |
+
+- **개별 지문/소제목 집중 연습 연동**: `무작위 배열`과 `어휘 변형`에서 `전체` 대신 특정 지문/소제목을 골라 연습해도 해당 단위의 FSRS 스케줄이 정상 갱신되므로, 다시 `전체`로 돌아오면 이미 연습한 단위는 FSRS에 따라 자동으로 후순위로 밀립니다.
 
 - **FSRS 파라미터**: `fsrs-v6-default` (`request_retention: 0.9`, `maximum_interval: 365`, `enable_fuzz: true`, `learning_steps: ['1m', '10m']`, `relearning_steps: ['10m']`).
 

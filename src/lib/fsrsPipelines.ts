@@ -5,7 +5,13 @@ import type { AnkiProgress, RatingLabel, SerializedFsrsCard } from './fsrsSchedu
 export type RecallStyle = 'meaning' | 'cloze'
 export type TitleLang = 'en' | 'ko'
 
-export type PipelineId = 'recall-meaning' | 'recall-cloze' | 'title-en' | 'title-ko' | 'vocab-transform'
+export type PipelineId =
+  | 'recall-meaning'
+  | 'recall-cloze'
+  | 'title-en'
+  | 'title-ko'
+  | 'vocab-transform'
+  | 'arrange'
 
 export type CustomFocusUnit = {
   id: string
@@ -87,6 +93,7 @@ const schedulers: Record<PipelineId, FSRS> = {
   'title-en': createScheduler(),
   'title-ko': createScheduler(),
   'vocab-transform': createScheduler(),
+  arrange: createScheduler(),
 }
 
 function serializeCard(card: Card): SerializedFsrsCard {
@@ -163,6 +170,10 @@ function titleStorageKey(pipeline: 'title-en' | 'title-ko', ownerId: string) {
 
 function vocabStorageKey(ownerId: string) {
   return `readon-fsrs:vocab-transform:${ownerId}`
+}
+
+function arrangeStorageKey(ownerId: string) {
+  return `readon-fsrs:arrange:${ownerId}`
 }
 
 function customFocusStorageKey(pipeline: 'recall-meaning' | 'recall-cloze') {
@@ -243,6 +254,14 @@ export function readVocabProgress(ownerId: string): AnkiProgress {
 
 export function writeVocabProgress(ownerId: string, progress: AnkiProgress) {
   localStorage.setItem(vocabStorageKey(ownerId), JSON.stringify(progress))
+}
+
+export function readArrangeProgress(ownerId: string): AnkiProgress {
+  return parseProgress(localStorage.getItem(arrangeStorageKey(ownerId))) ?? createEmptyPipelineProgress()
+}
+
+export function writeArrangeProgress(ownerId: string, progress: AnkiProgress) {
+  localStorage.setItem(arrangeStorageKey(ownerId), JSON.stringify(progress))
 }
 
 export function readPipelineCustomFocus(style: RecallStyle): Record<string, CustomFocusUnit[]> {

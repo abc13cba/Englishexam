@@ -9,8 +9,8 @@ export const textbookNeungyul2Passages: Passage[] = [
     source: '교과서',
     collection: '영어Ⅱ · 2과',
     label: '2과',
-    title: 'Science Is for Everyone',
-    topic: '모두를 위한 과학: 시민 과학자들의 발견',
+    title: 'The World of Scientific Discovery',
+    topic: '과학적 발견의 세계: 모두를 위한 시민 과학',
     readMinutes: 10,
     published: true,
     distractorTitles: [
@@ -33,6 +33,8 @@ export const textbookNeungyul2Passages: Passage[] = [
     ],
     sentences: [
       {
+        subheading: 'Science Is for Everyone',
+        subheadingKo: '과학은 모두를 위한 것이다',
         en: 'When we think about science, we might consider it as a domain reserved exclusively for scientists in long, white lab coats who spend their days conducting experiments and analyzing data.',
         ko: '우리가 과학에 대해 생각할 때, 그것을 긴 흰 실험복을 입고 하루 종일 실험을 수행하며 데이터를 분석하는 과학자들에게만 독점적으로 남겨진 영역으로 여길지도 모른다.',
         focus: [
@@ -361,8 +363,8 @@ export const textbookNeungyul2Passages: Passage[] = [
     source: '교과서',
     collection: '영어Ⅱ · 4과',
     label: '4과',
-    title: 'Breaking the Cycle: Solutions to E-waste',
-    topic: '악순환 끊기: 전자 폐기물 문제의 해결책',
+    title: 'Create a Greener Tomorrow',
+    topic: '더 푸른 내일 만들기: 전자 폐기물 문제의 해결책',
     readMinutes: 11,
     published: true,
     distractorTitles: [
@@ -385,6 +387,8 @@ export const textbookNeungyul2Passages: Passage[] = [
     ],
     sentences: [
       {
+        subheading: 'Breaking the Cycle: Solutions to E-waste',
+        subheadingKo: '악순환 끊기: 전자 폐기물 문제의 해결책',
         en: 'On her way to a study group meeting, Liz accidentally dropped her laptop on the street, seriously damaging it.',
         ko: '스터디 모임에 가는 길에, Liz는 실수로 길에 노트북을 떨어뜨려 심각하게 손상시켰다.',
         focus: [{ phrase: 'accidentally', meaning: '우연히, 실수로', grade: 4 }],
