@@ -1256,16 +1256,9 @@ h2 {
   font-weight: 500;
 }
 
-.sec-select {
-  max-width: 240px;
-  border: 1px solid var(--hair);
-  border-radius: 999px;
-  padding: 5px 12px;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  background: var(--bg);
-  color: var(--ink);
+.sec-pick {
+  margin: -6px 0 12px;
+  padding: 2px 0 4px;
 }
 
 /* Textbook subheadings */
@@ -1712,11 +1705,6 @@ h2 {
   .subhead-row strong,
   .subhead-inline {
     font-size: 14px;
-  }
-
-  .sec-select {
-    max-width: 100%;
-    width: 100%;
   }
 
   .modal-head {

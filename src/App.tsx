@@ -1323,6 +1323,40 @@ export default function App() {
               </div>
             </div>
 
+            {source === '교과서' && practiceTab !== 'ttl' && (
+              <div className="pick sec-pick" role="tablist" aria-label="교과서 소제목 선택">
+                {sourceSections.map((sec, idx) => {
+                  const isActive =
+                    practiceTab === 'arr'
+                      ? arrQ.section.sectionId === sec.sectionId
+                      : vocQ.sectionIndex === idx
+                  const shortLabel = sec.label.split(':')[0].replace('-', ' · ')
+                  return (
+                    <button
+                      key={sec.sectionId}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      className={`num ${isActive ? 'on' : ''}`}
+                      onClick={() => {
+                        if (practiceTab === 'arr') {
+                          setArrQ(buildArrQuestion(sourceSections, idx))
+                        } else {
+                          setVocQ(
+                            buildVocQuestion(sourceSections, vocabProgress, userGrade, {
+                              fixedSectionIndex: idx,
+                            }),
+                          )
+                        }
+                      }}
+                    >
+                      {shortLabel}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
             <div className="card">
               {practiceTab === 'arr' && (() => {
                 const done = arrQ.picked.length === arrQ.answers.length
@@ -1332,25 +1366,9 @@ export default function App() {
                   <>
                     <div className="qmeta">
                       <h2>문장을 순서대로 누르세요</h2>
-                      <div className="qmeta-right">
-                        {source === '교과서' && (
-                          <select
-                            className="sec-select"
-                            aria-label="교과서 소제목 선택"
-                            value={sourceSections.findIndex((s) => s.sectionId === arrQ.section.sectionId)}
-                            onChange={(e) => setArrQ(buildArrQuestion(sourceSections, Number(e.target.value)))}
-                          >
-                            {sourceSections.map((sec, idx) => (
-                              <option key={sec.sectionId} value={idx}>
-                                {sec.label} ({sec.sentences.length}문장)
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                        <span className="label num">
-                          {arrQ.section.label} · {arrQ.picked.length} / {arrQ.answers.length}문장
-                        </span>
-                      </div>
+                      <span className="label num">
+                        {arrQ.section.label} · {arrQ.picked.length} / {arrQ.answers.length}문장
+                      </span>
                     </div>
                     {arrQ.answers.map((_, slotIdx) => {
                       const pickedIdx = arrQ.picked[slotIdx]
@@ -1517,31 +1535,9 @@ export default function App() {
                   <>
                     <div className="qmeta">
                       <h2>문맥상 틀린 표현을 모두 고르세요</h2>
-                      <div className="qmeta-right">
-                        {source === '교과서' && (
-                          <select
-                            className="sec-select"
-                            aria-label="교과서 소제목 선택"
-                            value={vocQ.sectionIndex}
-                            onChange={(e) =>
-                              setVocQ(
-                                buildVocQuestion(sourceSections, vocabProgress, userGrade, {
-                                  fixedSectionIndex: Number(e.target.value),
-                                }),
-                              )
-                            }
-                          >
-                            {sourceSections.map((sec, idx) => (
-                              <option key={sec.sectionId} value={idx}>
-                                {sec.label}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                        <span className="label num">
-                          {section.label} · 복습 {vocabDueCount}/{sourceSections.length}
-                        </span>
-                      </div>
+                      <span className="label num">
+                        {section.label} · 복습 {vocabDueCount}/{sourceSections.length}
+                      </span>
                     </div>
 
                     <p className="qexcerpt vpassage">
