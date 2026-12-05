@@ -8,17 +8,26 @@ export type SourceType = '교과서' | '모의고사'
 
 export type ReviewLevel = '최상' | '상' | '중' | '하'
 
+/** 1등급(최상) ~ 5등급(기초) */
+export type VocabGrade = 1 | 2 | 3 | 4 | 5
+
 export type FocusUnit = {
   /** Supabase focus_units.id. Seed data falls back to a content-based ID. */
   id?: string
   phrase: string
   meaning: string
   level?: ReviewLevel
+  grade?: VocabGrade
+  /** 5등급 기초 어휘여도 지문 핵심 반복 키워드이면 어휘 변형에 포함 */
+  isKeyword?: boolean
 }
 
 export type PassageSentence = {
   /** Supabase passage_sentences.id, used when a sentence itself is a review card. */
   id?: string
+  /** Optional subheading that begins at this sentence (e.g. textbook section titles). */
+  subheading?: string
+  subheadingKo?: string
   en: string
   ko: string
   focus: FocusUnit[]
@@ -33,5 +42,7 @@ export type Passage = {
   topic: string
   readMinutes: number
   published: boolean
+  /** Optional distractor titles for 5-choice title practice when a source has few lessons. */
+  distractorTitles?: { en: string; ko: string }[]
   sentences: PassageSentence[]
 }

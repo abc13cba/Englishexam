@@ -1,29 +1,43 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import VocabManagerModal, { type ModalTab } from './components/VocabManagerModal'
 import { mock2026SepG2Passages } from './content/mock2026SepG2'
-import { vocabTransforms, type TransformKind } from './content/vocabTransforms'
+import { textbookNeungyul2Passages } from './content/textbookNeungyul2'
+import { textbookVocabTransforms } from './content/textbookVocabTransforms'
+import { vocabTransforms, type TransformKind, type VocabTransformEntry } from './content/vocabTransforms'
 import {
+  buildAllPassageRecallCards,
   buildRecallCards,
   buildTitleCards,
+  DAILY_NEW_CAP,
+  getPassageSections,
   isCardDue,
+  isTransformEligible,
   pickNextDueRecallIndex,
   pickNextTitleIndex,
-  pickNextVocabPassageIndex,
+  pickNextVocabSectionIndex,
   ratePipelineCard,
+  readDailyNewCounts,
   readPipelineCustomFocus,
+  readPipelineTrash,
   readRecallProgress,
   readTitleProgress,
+  readUserGrade,
   readVocabProgress,
   titlePipelineOf,
+  writeDailyNewCounts,
   writePipelineCustomFocus,
+  writePipelineTrash,
   writeRecallProgress,
   writeTitleProgress,
+  writeUserGrade,
   writeVocabProgress,
   type CustomFocusUnit,
+  type PracticeSection,
   type RecallStyle,
   type TitleLang,
 } from './lib/fsrsPipelines'
 import type { AnkiProgress, RatingLabel } from './lib/fsrsScheduler'
-import type { Passage } from './types'
+import type { Passage, SourceType, VocabGrade } from './types'
 
 type Page = 'home' | 'passage' | 'practice'
 type SheetLayout = 'lr' | 'tb'
@@ -36,20 +50,30 @@ type PendingSelection = {
 }
 
 type ArrQuestion = {
-  passageIndex: number
+  section: PracticeSection
   answers: string[]
   pool: { text: string; index: number }[]
   picked: number[]
 }
 
+type TtlOption = {
+  key: string
+  en: string
+  ko: string
+  correct: boolean
+}
+
 type TtlQuestion = {
   passageIndex: number
-  options: number[]
-  picked: number | null
+  options: TtlOption[]
+  picked: string | null
 }
 
 type VocSlot = {
-  sentenceIndex: number
+  /** Index inside section.sentences (0-based) */
+  localSentenceIndex: number
+  /** Global index inside passage.sentences (0-based) */
+  globalSentenceIndex: number
   originalPhrase: string
   meaning: string
   displayPhrase: string
@@ -57,15 +81,22 @@ type VocSlot = {
 }
 
 type VocQuestion = {
-  passageIndex: number
+  sectionIndex: number
+  section: PracticeSection
   slots: VocSlot[]
   selected: number[]
   submitted: boolean
 }
 
+const ALL_VOCAB_TRANSFORMS: Record<string, VocabTransformEntry> = {
+  ...vocabTransforms,
+  ...textbookVocabTransforms,
+}
+
 const OWNER_ID = 'local'
 const ACTIVITY_KEY = 'readon-daily-activity'
 const LAST_PASSAGE_KEY = 'readon-last-passage'
+const SOURCE_KEY = 'readon-source'
 const RECALL_STYLE_KEY = 'readon-recall-style'
 const LAYOUT_KEY = 'readon-sheet-layout'
 const GROUPING_KEY = 'readon-sheet-grouping'
@@ -117,11 +148,15 @@ function shuffle<T>(list: readonly T[]): T[] {
   return copy
 }
 
-function buildArrQuestion(passages: Passage[]): ArrQuestion {
-  const passageIndex = Math.floor(Math.random() * passages.length)
-  const answers = passages[passageIndex].sentences.map((s) => s.en)
+function buildArrQuestion(sections: PracticeSection[], fixedSectionIndex?: number): ArrQuestion {
+  const idx =
+    fixedSectionIndex !== undefined && sections[fixedSectionIndex]
+      ? fixedSectionIndex
+      : Math.floor(Math.random() * sections.length)
+  const section = sections[idx] ?? sections[0]
+  const answers = section.sentences.map((s) => s.en)
   return {
-    passageIndex,
+    section,
     answers,
     pool: shuffle(answers.map((text, index) => ({ text, index }))),
     picked: [],
@@ -135,10 +170,28 @@ function buildTtlQuestion(
   excludeIndex?: number,
 ): TtlQuestion {
   const passageIndex = pickNextTitleIndex(lang, passages, progress, excludeIndex)
-  const distractors = shuffle(passages.map((_, i) => i).filter((i) => i !== passageIndex)).slice(0, 4)
+  const target = passages[passageIndex]
+  const correctOpt: TtlOption = {
+    key: `correct:${target.id}`,
+    en: target.title,
+    ko: target.topic,
+    correct: true,
+  }
+
+  const distractorPool: TtlOption[] = []
+  passages.forEach((p, idx) => {
+    if (idx !== passageIndex) {
+      distractorPool.push({ key: `other:${p.id}`, en: p.title, ko: p.topic, correct: false })
+    }
+  })
+  ;(target.distractorTitles ?? []).forEach((d, idx) => {
+    distractorPool.push({ key: `dist:${target.id}:${idx}`, en: d.en, ko: d.ko, correct: false })
+  })
+
+  const distractors = shuffle(distractorPool).slice(0, 4)
   return {
     passageIndex,
-    options: shuffle([passageIndex, ...distractors]),
+    options: shuffle([correctOpt, ...distractors]),
     picked: null,
   }
 }
@@ -170,29 +223,43 @@ function sampleWrongCount(total: number): number {
 }
 
 function buildVocQuestion(
-  passages: Passage[],
+  sections: PracticeSection[],
   progress: AnkiProgress,
-  options?: { fixedIndex?: number; excludeIndex?: number },
+  userGrade: VocabGrade,
+  options?: { fixedSectionIndex?: number; excludeSectionIndex?: number },
 ): VocQuestion {
-  const passageIndex =
-    options?.fixedIndex !== undefined
-      ? options.fixedIndex
-      : pickNextVocabPassageIndex(passages, progress, options?.excludeIndex)
-  const passage = passages[passageIndex]
+  const sectionIndex =
+    options?.fixedSectionIndex !== undefined && sections[options.fixedSectionIndex]
+      ? options.fixedSectionIndex
+      : pickNextVocabSectionIndex(sections, progress, options?.excludeSectionIndex)
+  const section = sections[sectionIndex] ?? sections[0]
 
-  // Pick 1 transformable focus expression per sentence (prevents context collapse inside a sentence).
-  const rawSlots: { sentenceIndex: number; phrase: string; meaning: string; key: string }[] = []
-  passage.sentences.forEach((sentence, sentenceIndex) => {
+  // Union rule: grade <= max(4, userGrade) OR isKeyword === true. Pick 1 per sentence.
+  const rawSlots: {
+    localSentenceIndex: number
+    globalSentenceIndex: number
+    phrase: string
+    meaning: string
+    key: string
+  }[] = []
+
+  section.sentences.forEach((sentence, localIdx) => {
+    const globalIdx = section.startIndex + localIdx
     const candidates = sentence.focus.filter(
-      (f) => f.phrase && sentence.en.includes(f.phrase) && Boolean(vocabTransforms[`${passage.id}:${sentenceIndex}:${f.phrase}`]),
+      (f) =>
+        f.phrase &&
+        sentence.en.includes(f.phrase) &&
+        isTransformEligible(f, userGrade) &&
+        Boolean(ALL_VOCAB_TRANSFORMS[`${section.passageId}:${globalIdx}:${f.phrase}`]),
     )
     if (candidates.length === 0) return
     const chosen = candidates[Math.floor(Math.random() * candidates.length)]
     rawSlots.push({
-      sentenceIndex,
+      localSentenceIndex: localIdx,
+      globalSentenceIndex: globalIdx,
       phrase: chosen.phrase,
       meaning: chosen.meaning,
-      key: `${passage.id}:${sentenceIndex}:${chosen.phrase}`,
+      key: `${section.passageId}:${globalIdx}:${chosen.phrase}`,
     })
   })
 
@@ -200,12 +267,13 @@ function buildVocQuestion(
   const wrongIndices = new Set(shuffle(rawSlots.map((_, i) => i)).slice(0, wrongCount))
 
   const slots: VocSlot[] = rawSlots.map((slot, idx) => {
-    const entry = vocabTransforms[slot.key]
+    const entry = ALL_VOCAB_TRANSFORMS[slot.key]
     const kind: TransformKind = wrongIndices.has(idx) ? (Math.random() < 0.6 ? 'ant' : 'skew') : 'syn'
     const pool = entry[kind]
     const displayPhrase = pool[Math.floor(Math.random() * pool.length)]
     return {
-      sentenceIndex: slot.sentenceIndex,
+      localSentenceIndex: slot.localSentenceIndex,
+      globalSentenceIndex: slot.globalSentenceIndex,
       originalPhrase: slot.phrase,
       meaning: slot.meaning,
       displayPhrase,
@@ -214,7 +282,8 @@ function buildVocQuestion(
   })
 
   return {
-    passageIndex,
+    sectionIndex,
+    section,
     slots,
     selected: [],
     submitted: false,
@@ -243,14 +312,38 @@ function renderPhraseParts(sentence: string, phrase: string, mode: 'plain' | 'ma
 }
 
 export default function App() {
-  const passages = mock2026SepG2Passages
+  const allPassages = useMemo(() => [...mock2026SepG2Passages, ...textbookNeungyul2Passages], [])
 
   const [page, setPage] = useState<Page>('home')
-  const [passageIndex, setPassageIndex] = useState<number>(() => {
+  const [source, setSource] = useState<SourceType>(() =>
+    localStorage.getItem(SOURCE_KEY) === '교과서' ? '교과서' : '모의고사',
+  )
+
+  const sourcePassages = useMemo(
+    () => (source === '교과서' ? textbookNeungyul2Passages : mock2026SepG2Passages),
+    [source],
+  )
+  const sourceSections = useMemo(
+    () => sourcePassages.flatMap((p, idx) => getPassageSections(p, idx)),
+    [sourcePassages],
+  )
+
+  const [activePassageId, setActivePassageId] = useState<string>(() => {
     const saved = localStorage.getItem(LAST_PASSAGE_KEY)
-    const idx = saved ? passages.findIndex((p) => p.id === saved) : -1
-    return idx >= 0 ? idx : 0
+    if (saved && allPassages.some((p) => p.id === saved)) return saved
+    return mock2026SepG2Passages[0].id
   })
+
+  const currentPassage = useMemo(() => {
+    const matchInSource = sourcePassages.find((p) => p.id === activePassageId)
+    return matchInSource ?? sourcePassages[0]
+  }, [sourcePassages, activePassageId])
+
+  const lastOpenedPassage = useMemo(
+    () => allPassages.find((p) => p.id === activePassageId) ?? mock2026SepG2Passages[0],
+    [allPassages, activePassageId],
+  )
+
   const [layout, setLayout] = useState<SheetLayout>(() =>
     localStorage.getItem(LAYOUT_KEY) === 'tb' ? 'tb' : 'lr',
   )
@@ -274,6 +367,10 @@ export default function App() {
   const [audioSentenceIndex, setAudioSentenceIndex] = useState(-1)
   const audioActiveRef = useRef(false)
 
+  // Vocab grade (1~5등급) + Modal state (어휘 목록 / 휴지통 / 수준 테스트)
+  const [userGrade, setUserGrade] = useState<VocabGrade>(() => readUserGrade())
+  const [modalTab, setModalTab] = useState<ModalTab | null>(null)
+
   // Recall mode (2 completely independent pipelines: meaning vs cloze)
   const [recallMode, setRecallMode] = useState(false)
   const [recallStyle, setRecallStyle] = useState<RecallStyle>(() =>
@@ -285,7 +382,7 @@ export default function App() {
   const [recallProgress, setRecallProgress] = useState<Record<RecallStyle, Record<string, AnkiProgress>>>(() => {
     const meaning: Record<string, AnkiProgress> = {}
     const cloze: Record<string, AnkiProgress> = {}
-    passages.forEach((p) => {
+    allPassages.forEach((p) => {
       meaning[p.id] = readRecallProgress('meaning', OWNER_ID, p.id)
       cloze[p.id] = readRecallProgress('cloze', OWNER_ID, p.id)
     })
@@ -295,6 +392,16 @@ export default function App() {
   const [customFocus, setCustomFocus] = useState<Record<RecallStyle, Record<string, CustomFocusUnit[]>>>(() => ({
     meaning: readPipelineCustomFocus('meaning'),
     cloze: readPipelineCustomFocus('cloze'),
+  }))
+
+  const [trashByStyle, setTrashByStyle] = useState<Record<RecallStyle, Record<string, string[]>>>(() => ({
+    meaning: readPipelineTrash('meaning'),
+    cloze: readPipelineTrash('cloze'),
+  }))
+
+  const [dailyNewByStyle, setDailyNewByStyle] = useState<Record<RecallStyle, Record<string, number>>>(() => ({
+    meaning: readDailyNewCounts('meaning'),
+    cloze: readDailyNewCounts('cloze'),
   }))
 
   // Title practice (2 completely independent FSRS pipelines: en vs ko)
@@ -316,18 +423,36 @@ export default function App() {
 
   // Practice state
   const [practiceTab, setPracticeTab] = useState<PracticeTab>('arr')
-  const [arrQ, setArrQ] = useState<ArrQuestion>(() => buildArrQuestion(passages))
+  const [arrQ, setArrQ] = useState<ArrQuestion>(() => buildArrQuestion(sourceSections))
   const [ttlQ, setTtlQ] = useState<TtlQuestion>(() =>
-    buildTtlQuestion(passages, titleLang, titleProgress[titleLang]),
+    buildTtlQuestion(sourcePassages, titleLang, titleProgress[titleLang]),
   )
-  const [vocQ, setVocQ] = useState<VocQuestion>(() => buildVocQuestion(passages, vocabProgress))
+  const [vocQ, setVocQ] = useState<VocQuestion>(() =>
+    buildVocQuestion(sourceSections, vocabProgress, userGrade),
+  )
 
-  const currentPassage = passages[passageIndex] ?? passages[0]
+  const today = todayKey()
+  const currentDailyNewUsed = dailyNewByStyle[recallStyle][today] ?? 0
   const currentCustomUnits = customFocus[recallStyle][currentPassage.id] ?? []
-  const currentRecallCards = useMemo(
-    () => buildRecallCards(recallStyle, currentPassage, customFocus[recallStyle][currentPassage.id] ?? []),
-    [recallStyle, currentPassage, customFocus],
+  const currentTrashIds = trashByStyle[recallStyle][currentPassage.id] ?? []
+
+  const currentAllRecallCards = useMemo(
+    () => buildAllPassageRecallCards(recallStyle, currentPassage, currentCustomUnits),
+    [recallStyle, currentPassage, currentCustomUnits],
   )
+  const currentRecallCards = useMemo(
+    () => buildRecallCards(recallStyle, currentPassage, currentCustomUnits, userGrade, currentTrashIds),
+    [recallStyle, currentPassage, currentCustomUnits, userGrade, currentTrashIds],
+  )
+  const currentTrashedCards = useMemo(() => {
+    const trashSet = new Set(currentTrashIds)
+    return currentAllRecallCards.filter((c) => trashSet.has(c.cardId))
+  }, [currentAllRecallCards, currentTrashIds])
+
+  const currentHiddenByGradeCount = useMemo(() => {
+    const trashSet = new Set(currentTrashIds)
+    return currentAllRecallCards.filter((c) => !trashSet.has(c.cardId) && !c.custom && c.grade > userGrade).length
+  }, [currentAllRecallCards, currentTrashIds, userGrade])
 
   const clearSelection = useCallback(() => {
     setPendingSelection(null)
@@ -376,6 +501,35 @@ export default function App() {
 
   useEffect(() => () => stopAudio(), [stopAudio])
 
+  const switchSource = (nextSource: SourceType) => {
+    if (nextSource === source) return
+    stopAudio()
+    clearSelection()
+    setSource(nextSource)
+    localStorage.setItem(SOURCE_KEY, nextSource)
+    setRecallMode(false)
+    setRecallCursor(0)
+    setRevealed(false)
+
+    const nextPassages = nextSource === '교과서' ? textbookNeungyul2Passages : mock2026SepG2Passages
+    const nextSections = nextPassages.flatMap((p, idx) => getPassageSections(p, idx))
+    if (!nextPassages.some((p) => p.id === activePassageId)) {
+      setActivePassageId(nextPassages[0].id)
+      localStorage.setItem(LAST_PASSAGE_KEY, nextPassages[0].id)
+    }
+    setArrQ(buildArrQuestion(nextSections))
+    setTtlQ(buildTtlQuestion(nextPassages, titleLang, titleProgress[titleLang]))
+    setVocQ(buildVocQuestion(nextSections, vocabProgress, userGrade))
+  }
+
+  const updateUserGrade = (nextGrade: VocabGrade) => {
+    setUserGrade(nextGrade)
+    writeUserGrade(nextGrade)
+    setRecallCursor(0)
+    setRevealed(false)
+    setVocQ(buildVocQuestion(sourceSections, vocabProgress, nextGrade))
+  }
+
   useEffect(() => {
     if (page !== 'passage') return
     const findSentenceEl = (node: Node | null): HTMLElement | null => {
@@ -406,7 +560,7 @@ export default function App() {
   const addCustomFocus = () => {
     if (!pendingSelection) return
     const targetStyle = recallMode ? recallStyle : pendingTarget
-    const existingCards = buildRecallCards(
+    const existingCards = buildAllPassageRecallCards(
       targetStyle,
       currentPassage,
       customFocus[targetStyle][currentPassage.id] ?? [],
@@ -435,18 +589,53 @@ export default function App() {
     clearSelection()
   }
 
-  const removeCustomFocus = (style: RecallStyle, passageId: string, unitId: string) => {
+  const removeCustomForever = (style: RecallStyle, passageId: string, unitId: string) => {
     const nextList = (customFocus[style][passageId] ?? []).filter((u) => u.id !== unitId)
     const nextStyleMap = { ...customFocus[style], [passageId]: nextList }
     writePipelineCustomFocus(style, nextStyleMap)
     setCustomFocus((prev) => ({ ...prev, [style]: nextStyleMap }))
+
+    // Also remove from trash if present
+    const nextTrash = (trashByStyle[style][passageId] ?? []).filter((id) => id !== unitId)
+    const nextTrashMap = { ...trashByStyle[style], [passageId]: nextTrash }
+    writePipelineTrash(style, nextTrashMap)
+    setTrashByStyle((prev) => ({ ...prev, [style]: nextTrashMap }))
   }
 
-  const openPassage = (index: number) => {
+  const moveCardToTrash = useCallback(
+    (cardId: string) => {
+      const prevIds = trashByStyle[recallStyle][currentPassage.id] ?? []
+      if (prevIds.includes(cardId)) return
+      const nextMap = { ...trashByStyle[recallStyle], [currentPassage.id]: [...prevIds, cardId] }
+      writePipelineTrash(recallStyle, nextMap)
+      setTrashByStyle((prev) => ({ ...prev, [recallStyle]: nextMap }))
+      setRevealed(false)
+    },
+    [currentPassage.id, recallStyle, trashByStyle],
+  )
+
+  const restoreCardFromTrash = (cardId: string) => {
+    const prevIds = trashByStyle[recallStyle][currentPassage.id] ?? []
+    const nextMap = { ...trashByStyle[recallStyle], [currentPassage.id]: prevIds.filter((id) => id !== cardId) }
+    writePipelineTrash(recallStyle, nextMap)
+    setTrashByStyle((prev) => ({ ...prev, [recallStyle]: nextMap }))
+  }
+
+  const restoreAllFromTrash = () => {
+    const nextMap = { ...trashByStyle[recallStyle], [currentPassage.id]: [] }
+    writePipelineTrash(recallStyle, nextMap)
+    setTrashByStyle((prev) => ({ ...prev, [recallStyle]: nextMap }))
+  }
+
+  const openPassageById = (passage: Passage) => {
     stopAudio()
     clearSelection()
-    setPassageIndex(index)
-    localStorage.setItem(LAST_PASSAGE_KEY, passages[index].id)
+    if (passage.source !== source) {
+      setSource(passage.source)
+      localStorage.setItem(SOURCE_KEY, passage.source)
+    }
+    setActivePassageId(passage.id)
+    localStorage.setItem(LAST_PASSAGE_KEY, passage.id)
     setPage('passage')
     setRecallMode(false)
     setRecallCursor(0)
@@ -478,12 +667,13 @@ export default function App() {
     setRecallMode((prev) => {
       const next = !prev
       if (next) {
-        const cards = buildRecallCards(
-          recallStyle,
-          currentPassage,
-          customFocus[recallStyle][currentPassage.id] ?? [],
+        setRecallCursor(
+          pickNextDueRecallIndex(
+            currentRecallCards,
+            recallProgress[recallStyle][currentPassage.id],
+            currentDailyNewUsed,
+          ),
         )
-        setRecallCursor(pickNextDueRecallIndex(cards, recallProgress[recallStyle][currentPassage.id]))
         setRevealed(false)
       }
       return next
@@ -494,8 +684,15 @@ export default function App() {
     if (style === recallStyle) return
     setRecallStyle(style)
     localStorage.setItem(RECALL_STYLE_KEY, style)
-    const cards = buildRecallCards(style, currentPassage, customFocus[style][currentPassage.id] ?? [])
-    setRecallCursor(pickNextDueRecallIndex(cards, recallProgress[style][currentPassage.id]))
+    const cards = buildRecallCards(
+      style,
+      currentPassage,
+      customFocus[style][currentPassage.id] ?? [],
+      userGrade,
+      trashByStyle[style][currentPassage.id] ?? [],
+    )
+    const used = dailyNewByStyle[style][today] ?? 0
+    setRecallCursor(pickNextDueRecallIndex(cards, recallProgress[style][currentPassage.id], used))
     setRevealed(false)
   }
 
@@ -511,6 +708,7 @@ export default function App() {
       const prev =
         recallProgress[recallStyle][currentPassage.id] ??
         readRecallProgress(recallStyle, OWNER_ID, currentPassage.id)
+      const wasNew = !prev.cards[activeRecallCard.cardId]
       const nextCard = ratePipelineCard(activeRecallCard.pipeline, prev.cards[activeRecallCard.cardId], rating, now)
       const nextProgress: AnkiProgress = {
         ...prev,
@@ -522,8 +720,18 @@ export default function App() {
         ...map,
         [recallStyle]: { ...map[recallStyle], [currentPassage.id]: nextProgress },
       }))
+
+      let nextDailyUsed = currentDailyNewUsed
+      if (wasNew) {
+        const dKey = todayKey(now)
+        nextDailyUsed = (dailyNewByStyle[recallStyle][dKey] ?? 0) + 1
+        const nextDailyMap = { ...dailyNewByStyle[recallStyle], [dKey]: nextDailyUsed }
+        writeDailyNewCounts(recallStyle, nextDailyMap)
+        setDailyNewByStyle((map) => ({ ...map, [recallStyle]: nextDailyMap }))
+      }
+
       setActivity(recordActivity(1))
-      const nextDue = pickNextDueRecallIndex(currentRecallCards, nextProgress, now)
+      const nextDue = pickNextDueRecallIndex(currentRecallCards, nextProgress, nextDailyUsed, now)
       setRecallCursor(
         nextDue === recallCursor % currentRecallCards.length
           ? (recallCursor + 1) % currentRecallCards.length
@@ -531,11 +739,20 @@ export default function App() {
       )
       setRevealed(false)
     },
-    [activeRecallCard, currentPassage.id, currentRecallCards, recallCursor, recallProgress, recallStyle],
+    [
+      activeRecallCard,
+      currentDailyNewUsed,
+      currentPassage.id,
+      currentRecallCards,
+      dailyNewByStyle,
+      recallCursor,
+      recallProgress,
+      recallStyle,
+    ],
   )
 
   useEffect(() => {
-    if (page !== 'passage' || !recallMode) return
+    if (page !== 'passage' || !recallMode || modalTab !== null) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
       if (event.code === 'Space') {
@@ -551,24 +768,23 @@ export default function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [page, recallMode, revealed, rateRecall])
+  }, [page, recallMode, revealed, rateRecall, modalTab])
 
   // Title practice independent FSRS handlers
   const updateTitleLang = (nextLang: TitleLang) => {
     if (nextLang === titleLang) return
     setTitleLang(nextLang)
     localStorage.setItem(TITLE_LANG_KEY, nextLang)
-    setTtlQ(buildTtlQuestion(passages, nextLang, titleProgress[nextLang]))
+    setTtlQ(buildTtlQuestion(sourcePassages, nextLang, titleProgress[nextLang]))
   }
 
-  const answerTitleQuestion = (optPassageIdx: number) => {
+  const answerTitleQuestion = (opt: TtlOption) => {
     if (ttlQ.picked !== null) return
-    const isCorrect = optPassageIdx === ttlQ.passageIndex
-    const targetPassage = passages[ttlQ.passageIndex]
+    const targetPassage = sourcePassages[ttlQ.passageIndex]
     const now = new Date()
     const prev = titleProgress[titleLang]
     const pipeline = titlePipelineOf(titleLang)
-    const nextCard = ratePipelineCard(pipeline, prev.cards[targetPassage.id], isCorrect ? '보통' : '다시', now)
+    const nextCard = ratePipelineCard(pipeline, prev.cards[targetPassage.id], opt.correct ? '보통' : '다시', now)
     const nextProgress: AnkiProgress = {
       ...prev,
       updatedAt: now.toISOString(),
@@ -576,19 +792,19 @@ export default function App() {
     }
     writeTitleProgress(titleLang, OWNER_ID, nextProgress)
     setTitleProgress((map) => ({ ...map, [titleLang]: nextProgress }))
-    setTtlQ((prevQ) => ({ ...prevQ, picked: optPassageIdx }))
+    setTtlQ((prevQ) => ({ ...prevQ, picked: opt.key }))
     setActivity(recordActivity(1))
   }
 
   const titleDueCount = useMemo(() => {
-    const cards = buildTitleCards(titleLang, passages)
+    const cards = buildTitleCards(titleLang, sourcePassages)
     const prog = titleProgress[titleLang]
     return cards.filter((c) => isCardDue(prog.cards[c.cardId])).length
-  }, [titleLang, passages, titleProgress])
+  }, [titleLang, sourcePassages, titleProgress])
 
   const vocabDueCount = useMemo(
-    () => passages.filter((p) => isCardDue(vocabProgress.cards[p.id])).length,
-    [passages, vocabProgress],
+    () => sourceSections.filter((s) => isCardDue(vocabProgress.cards[s.sectionId])).length,
+    [sourceSections, vocabProgress],
   )
 
   const toggleVocSlot = (slotIndex: number) => {
@@ -610,18 +826,17 @@ export default function App() {
     const isExact =
       wrongIndices.length === vocQ.selected.length &&
       wrongIndices.every((idx) => vocQ.selected.includes(idx))
-    const targetPassage = passages[vocQ.passageIndex]
     const now = new Date()
     const nextCard = ratePipelineCard(
       'vocab-transform',
-      vocabProgress.cards[targetPassage.id],
+      vocabProgress.cards[vocQ.section.sectionId],
       isExact ? '보통' : '다시',
       now,
     )
     const nextProgress: AnkiProgress = {
       ...vocabProgress,
       updatedAt: now.toISOString(),
-      cards: { ...vocabProgress.cards, [targetPassage.id]: nextCard },
+      cards: { ...vocabProgress.cards, [vocQ.section.sectionId]: nextCard },
     }
     writeVocabProgress(OWNER_ID, nextProgress)
     setVocabProgress(nextProgress)
@@ -629,32 +844,57 @@ export default function App() {
     setActivity(recordActivity(1))
   }
 
-  // Home derived metrics across all independent pipelines
+  // Home derived metrics across all passages (respecting userGrade & trash & daily new cap)
   const stats = useMemo(() => {
-    let totalDue = 0
+    let reviewDue = 0
+    let newPool = 0
     let totalUnits = 0
     let donePassages = 0
     let inProgressPassages = 0
 
-    const perPassage = passages.map((p) => {
-      const mCards = buildRecallCards('meaning', p, customFocus.meaning[p.id] ?? [])
-      const cCards = buildRecallCards('cloze', p, customFocus.cloze[p.id] ?? [])
+    const perPassageById: Record<
+      string,
+      {
+        meaningTotal: number
+        clozeTotal: number
+        meaningMastered: number
+        clozeMastered: number
+        totalMastered: number
+        totalCards: number
+        status: 'done' | 'half' | ''
+      }
+    > = {}
+
+    allPassages.forEach((p) => {
+      const mCards = buildRecallCards(
+        'meaning',
+        p,
+        customFocus.meaning[p.id] ?? [],
+        userGrade,
+        trashByStyle.meaning[p.id] ?? [],
+      )
+      const cCards = buildRecallCards(
+        'cloze',
+        p,
+        customFocus.cloze[p.id] ?? [],
+        userGrade,
+        trashByStyle.cloze[p.id] ?? [],
+      )
       const mProg = recallProgress.meaning[p.id]
       const cProg = recallProgress.cloze[p.id]
 
       let reviewed = 0
       let meaningMastered = 0
       let clozeMastered = 0
-      let due = 0
 
       mCards.forEach((item) => {
         const card = mProg?.cards[item.cardId]
         if (card) {
           reviewed += 1
           if (!isCardDue(card)) meaningMastered += 1
-          else due += 1
+          else reviewDue += 1
         } else {
-          due += 1
+          newPool += 1
         }
       })
 
@@ -663,21 +903,20 @@ export default function App() {
         if (card) {
           reviewed += 1
           if (!isCardDue(card)) clozeMastered += 1
-          else due += 1
+          else reviewDue += 1
         } else {
-          due += 1
+          newPool += 1
         }
       })
 
       totalUnits += Math.max(mCards.length, cCards.length)
-      totalDue += due
       const totalCards = mCards.length + cCards.length
       const totalMastered = meaningMastered + clozeMastered
       const status: 'done' | 'half' | '' =
         totalCards > 0 && totalMastered === totalCards ? 'done' : reviewed > 0 ? 'half' : ''
       if (status === 'done') donePassages += 1
       else if (status === 'half') inProgressPassages += 1
-      return {
+      perPassageById[p.id] = {
         meaningTotal: mCards.length,
         clozeTotal: cCards.length,
         meaningMastered,
@@ -687,6 +926,11 @@ export default function App() {
         status,
       }
     })
+
+    const remainingNewToday =
+      Math.max(0, DAILY_NEW_CAP - (dailyNewByStyle.meaning[today] ?? 0)) +
+      Math.max(0, DAILY_NEW_CAP - (dailyNewByStyle.cloze[today] ?? 0))
+    const totalDue = reviewDue + Math.min(newPool, remainingNewToday)
 
     // 28-day heatmap & streak
     const days: number[] = []
@@ -706,10 +950,10 @@ export default function App() {
       else break
     }
 
-    return { totalDue, totalUnits, donePassages, inProgressPassages, perPassage, days, streak }
-  }, [passages, recallProgress, customFocus, activity])
+    return { totalDue, totalUnits, donePassages, inProgressPassages, perPassageById, days, streak }
+  }, [allPassages, recallProgress, customFocus, trashByStyle, userGrade, dailyNewByStyle, today, activity])
 
-  const currentStat = stats.perPassage[passageIndex] ?? {
+  const lastStat = stats.perPassageById[lastOpenedPassage.id] ?? {
     meaningTotal: 0,
     clozeTotal: 0,
     meaningMastered: 0,
@@ -718,17 +962,17 @@ export default function App() {
     totalCards: 0,
     status: '',
   }
-  const currentPercent =
-    currentStat.totalCards > 0 ? Math.round((currentStat.totalMastered / currentStat.totalCards) * 100) : 0
+  const lastPercent =
+    lastStat.totalCards > 0 ? Math.round((lastStat.totalMastered / lastStat.totalCards) * 100) : 0
 
   const startPractice = (tab: PracticeTab) => {
     stopAudio()
     clearSelection()
     setPracticeTab(tab)
     setPage('practice')
-    if (tab === 'arr') setArrQ(buildArrQuestion(passages))
-    if (tab === 'ttl') setTtlQ(buildTtlQuestion(passages, titleLang, titleProgress[titleLang]))
-    if (tab === 'voc') setVocQ(buildVocQuestion(passages, vocabProgress))
+    if (tab === 'arr') setArrQ(buildArrQuestion(sourceSections))
+    if (tab === 'ttl') setTtlQ(buildTtlQuestion(sourcePassages, titleLang, titleProgress[titleLang]))
+    if (tab === 'voc') setVocQ(buildVocQuestion(sourceSections, vocabProgress, userGrade))
   }
 
   return (
@@ -754,26 +998,41 @@ export default function App() {
       <main className="main">
         {page === 'home' && (
           <>
-            <h1>
-              오늘 복습할 표현 <em className="num">{stats.totalDue}</em>개
-            </h1>
-            <p className="sub">2026년 9월 고2 모의고사 · {passages.length}개 지문 · 총 {stats.totalUnits}개 표현</p>
+            <div className="home-head">
+              <div>
+                <h1>
+                  오늘 복습할 표현 <em className="num">{stats.totalDue}</em>개
+                </h1>
+                <p className="sub">
+                  모의고사 21지문 · 교과서 2·4과 · 현재 {userGrade}등급 기준 ({stats.totalUnits}개 표현)
+                </p>
+              </div>
+              <button
+                type="button"
+                className="grade-cta"
+                onClick={() => setModalTab('test')}
+              >
+                <span className="num">{userGrade}등급</span> · 어휘 수준 테스트
+              </button>
+            </div>
 
             <div className="bento">
               <section className="tile t-read">
-                <span className="label">이어 읽기 · {passageNo(currentPassage)}</span>
-                <h2>{currentPassage.title}</h2>
-                <span className="t-read-topic">{currentPassage.topic}</span>
+                <span className="label">
+                  이어 읽기 · {lastOpenedPassage.source} {passageNo(lastOpenedPassage)}
+                </span>
+                <h2>{lastOpenedPassage.title}</h2>
+                <span className="t-read-topic">{lastOpenedPassage.topic}</span>
                 <span className="grow" />
                 <div className="bar">
-                  <b style={{ width: `${currentPercent}%` }} />
+                  <b style={{ width: `${lastPercent}%` }} />
                 </div>
                 <div className="read-foot">
-                  <button className="cta" onClick={() => openPassage(passageIndex)}>
+                  <button className="cta" onClick={() => openPassageById(lastOpenedPassage)}>
                     지문 열기 →
                   </button>
                   <span className="label num">
-                    해석 {currentStat.meaningMastered}/{currentStat.meaningTotal} · 빈칸 {currentStat.clozeMastered}/{currentStat.clozeTotal}
+                    해석 {lastStat.meaningMastered}/{lastStat.meaningTotal} · 빈칸 {lastStat.clozeMastered}/{lastStat.clozeTotal}
                   </span>
                 </div>
               </section>
@@ -783,15 +1042,15 @@ export default function App() {
                 <div>
                   <button className="row" onClick={() => startPractice('arr')}>
                     <span>무작위 배열</span>
-                    <span>전체 문장</span>
+                    <span>모의 전문 · 교과 소제목</span>
                   </button>
                   <button className="row" onClick={() => startPractice('ttl')}>
                     <span>제목 판단</span>
-                    <span>영어·한글 FSRS</span>
+                    <span>5지선다 · 영어·한글 FSRS</span>
                   </button>
                   <button className="row" onClick={() => startPractice('voc')}>
                     <span>어휘 변형</span>
-                    <span>유의어·반의어·꼬인어</span>
+                    <span>4등급↑ ∪ 키워드</span>
                   </button>
                 </div>
               </section>
@@ -817,19 +1076,34 @@ export default function App() {
                     {stats.donePassages} 완료 · {stats.inProgressPassages} 진행 중
                   </span>
                 </div>
-                <div className="chips">
-                  {passages.map((p, idx) => (
-                    <button
-                      key={p.id}
-                      className={`chip num ${stats.perPassage[idx]?.status ?? ''}`}
-                      onClick={() => openPassage(idx)}
-                    >
-                      {passageNo(p).replace('번', '')}
-                    </button>
-                  ))}
+                <div className="scope-group">
+                  <span className="scope-tag">교과서 (능률 영어Ⅱ)</span>
+                  <div className="chips">
+                    {textbookNeungyul2Passages.map((p) => (
+                      <button
+                        key={p.id}
+                        className={`chip num ${stats.perPassageById[p.id]?.status ?? ''}`}
+                        onClick={() => openPassageById(p)}
+                      >
+                        {passageNo(p)} · {p.title.split(':')[0]}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <span className="grow" />
-                <span className="sub">교과서 범위는 추가 예정</span>
+                <div className="scope-group">
+                  <span className="scope-tag">모의고사 (2026년 9월 고2)</span>
+                  <div className="chips">
+                    {mock2026SepG2Passages.map((p) => (
+                      <button
+                        key={p.id}
+                        className={`chip num ${stats.perPassageById[p.id]?.status ?? ''}`}
+                        onClick={() => openPassageById(p)}
+                      >
+                        {passageNo(p).replace('번', '')}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </section>
             </div>
           </>
@@ -837,47 +1111,62 @@ export default function App() {
 
         {page === 'passage' && (
           <>
-            <div className="pick" role="tablist" aria-label="지문 선택">
-              {passages.map((p, idx) => (
+            <div className="src-row">
+              <span className="tabs src-tabs" role="tablist" aria-label="출처 선택">
                 <button
-                  key={p.id}
                   role="tab"
-                  aria-selected={idx === passageIndex}
-                  className={`num ${idx === passageIndex ? 'on' : ''}`}
-                  onClick={() => openPassage(idx)}
+                  aria-selected={source === '모의고사'}
+                  className={source === '모의고사' ? 'on' : ''}
+                  onClick={() => switchSource('모의고사')}
                 >
-                  {passageNo(p)}
+                  모의고사
                 </button>
-              ))}
+                <button
+                  role="tab"
+                  aria-selected={source === '교과서'}
+                  className={source === '교과서' ? 'on' : ''}
+                  onClick={() => switchSource('교과서')}
+                >
+                  교과서
+                </button>
+              </span>
+
+              <div className="pick" role="tablist" aria-label="지문 선택">
+                {sourcePassages.map((p) => (
+                  <button
+                    key={p.id}
+                    role="tab"
+                    aria-selected={p.id === currentPassage.id}
+                    className={`num ${p.id === currentPassage.id ? 'on' : ''}`}
+                    onClick={() => openPassageById(p)}
+                  >
+                    {passageNo(p)}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="phead">
               <div>
-                <span className="label">2026년 9월 고2 · {passageNo(currentPassage)}</span>
+                <span className="label">
+                  {currentPassage.source === '교과서' ? '영어Ⅱ 능률(오선영)' : '2026년 9월 고2'} ·{' '}
+                  {passageNo(currentPassage)}
+                </span>
                 <h2>{currentPassage.title}</h2>
+                <span className="sub">{currentPassage.topic}</span>
               </div>
-              <span className="sub">{currentPassage.topic}</span>
+              <div className="phead-actions">
+                <button type="button" className="tool-pill" onClick={() => setModalTab('active')}>
+                  어휘 목록 <span className="num">{currentRecallCards.length}</span>
+                  {currentTrashedCards.length > 0 && (
+                    <span className="pill-sub num"> · 휴지통 {currentTrashedCards.length}</span>
+                  )}
+                </button>
+                <button type="button" className="tool-pill accent" onClick={() => setModalTab('test')}>
+                  <span className="num">{userGrade}등급</span>
+                </button>
+              </div>
             </div>
-
-            {currentCustomUnits.length > 0 && (
-              <div className="custom-bar" aria-label="내가 추가한 표현">
-                <span className="label">내 표현 ({recallStyle === 'meaning' ? '해석' : '빈칸'})</span>
-                {currentCustomUnits.map((unit) => (
-                  <span key={unit.id} className="custom-pill">
-                    <span>
-                      {unit.phrase}
-                      {unit.meaning ? ` · ${unit.meaning}` : ''}
-                    </span>
-                    <button
-                      aria-label={`${unit.phrase} 삭제`}
-                      onClick={() => removeCustomFocus(recallStyle, currentPassage.id, unit.id)}
-                    >
-                      ✕
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
 
             {grouping === 'paired' ? (
               <div className={`sheet ${layout} paired ${showNumbers ? '' : 'hideN'}`}>
@@ -892,33 +1181,40 @@ export default function App() {
                         ? 'show'
                         : 'hide'
                   return (
-                    <div
-                      key={idx}
-                      className={`pair-row ${isRecallSentence ? 'cur' : ''} ${isPlayingSentence ? 'play' : ''}`}
-                    >
+                    <div key={idx}>
+                      {sentence.subheading && (
+                        <div className="subhead-row">
+                          <strong>{sentence.subheading}</strong>
+                          {sentence.subheadingKo && <span>{sentence.subheadingKo}</span>}
+                        </div>
+                      )}
                       <div
-                        className={`pair-cell en ${audioPlaying ? 'clickable' : ''}`}
-                        onClick={() => {
-                          if (audioPlaying) speakFrom(currentPassage, idx)
-                        }}
+                        className={`pair-row ${isRecallSentence ? 'cur' : ''} ${isPlayingSentence ? 'play' : ''}`}
                       >
-                        <span className="s" data-sidx={idx}>
-                          <span className="n num">{idx + 1}</span>
-                          {renderPhraseParts(sentence.en, activeRecallCard?.phrase ?? '', mode)}
-                          {isRecallSentence && revealed && activeRecallCard.meaning && (
-                            <span className="mtag reveal">{activeRecallCard.meaning}</span>
-                          )}
-                        </span>
-                      </div>
-                      <div className="pair-cell ko">
-                        <span className="s">
-                          <span className="n num">{idx + 1}</span>
-                          {isRecallSentence && !revealed ? (
-                            <span className="blank">{sentence.ko}</span>
-                          ) : (
-                            <span className={isRecallSentence ? 'reveal' : ''}>{sentence.ko}</span>
-                          )}
-                        </span>
+                        <div
+                          className={`pair-cell en ${audioPlaying ? 'clickable' : ''}`}
+                          onClick={() => {
+                            if (audioPlaying) speakFrom(currentPassage, idx)
+                          }}
+                        >
+                          <span className="s" data-sidx={idx}>
+                            <span className="n num">{idx + 1}</span>
+                            {renderPhraseParts(sentence.en, activeRecallCard?.phrase ?? '', mode)}
+                            {isRecallSentence && revealed && activeRecallCard.meaning && (
+                              <span className="mtag reveal">{activeRecallCard.meaning}</span>
+                            )}
+                          </span>
+                        </div>
+                        <div className="pair-cell ko">
+                          <span className="s">
+                            <span className="n num">{idx + 1}</span>
+                            {isRecallSentence && !revealed ? (
+                              <span className="blank">{sentence.ko}</span>
+                            ) : (
+                              <span className={isRecallSentence ? 'reveal' : ''}>{sentence.ko}</span>
+                            )}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   )
@@ -940,6 +1236,7 @@ export default function App() {
                             : 'hide'
                       return (
                         <span key={idx}>
+                          {sentence.subheading && <span className="subhead-inline">{sentence.subheading}</span>}
                           <span
                             data-sidx={idx}
                             className={`s ${isRecallSentence ? 'cur' : ''} ${isPlayingSentence ? 'play' : ''} ${audioPlaying ? 'clickable' : ''}`}
@@ -966,6 +1263,11 @@ export default function App() {
                       const isPlayingSentence = audioSentenceIndex === idx
                       return (
                         <span key={idx}>
+                          {sentence.subheading && (
+                            <span className="subhead-inline">
+                              {sentence.subheadingKo ?? sentence.subheading}
+                            </span>
+                          )}
                           <span
                             className={`s ${isRecallSentence ? 'cur' : ''} ${isPlayingSentence ? 'play' : ''}`}
                           >
@@ -988,16 +1290,37 @@ export default function App() {
 
         {page === 'practice' && (
           <>
-            <div className="tabs" role="tablist">
-              <button className={practiceTab === 'arr' ? 'on' : ''} onClick={() => startPractice('arr')}>
-                무작위 배열
-              </button>
-              <button className={practiceTab === 'ttl' ? 'on' : ''} onClick={() => startPractice('ttl')}>
-                제목 판단
-              </button>
-              <button className={practiceTab === 'voc' ? 'on' : ''} onClick={() => startPractice('voc')}>
-                어휘 변형
-              </button>
+            <div className="prac-bar">
+              <span className="tabs src-tabs" role="tablist" aria-label="출처 선택">
+                <button
+                  role="tab"
+                  aria-selected={source === '모의고사'}
+                  className={source === '모의고사' ? 'on' : ''}
+                  onClick={() => switchSource('모의고사')}
+                >
+                  모의고사
+                </button>
+                <button
+                  role="tab"
+                  aria-selected={source === '교과서'}
+                  className={source === '교과서' ? 'on' : ''}
+                  onClick={() => switchSource('교과서')}
+                >
+                  교과서
+                </button>
+              </span>
+
+              <div className="tabs" role="tablist" aria-label="유형 선택">
+                <button className={practiceTab === 'arr' ? 'on' : ''} onClick={() => startPractice('arr')}>
+                  무작위 배열
+                </button>
+                <button className={practiceTab === 'ttl' ? 'on' : ''} onClick={() => startPractice('ttl')}>
+                  제목 판단
+                </button>
+                <button className={practiceTab === 'voc' ? 'on' : ''} onClick={() => startPractice('voc')}>
+                  어휘 변형
+                </button>
+              </div>
             </div>
 
             <div className="card">
@@ -1009,9 +1332,25 @@ export default function App() {
                   <>
                     <div className="qmeta">
                       <h2>문장을 순서대로 누르세요</h2>
-                      <span className="label num">
-                        {passageNo(passages[arrQ.passageIndex])} · {arrQ.picked.length} / {arrQ.answers.length}문장
-                      </span>
+                      <div className="qmeta-right">
+                        {source === '교과서' && (
+                          <select
+                            className="sec-select"
+                            aria-label="교과서 소제목 선택"
+                            value={sourceSections.findIndex((s) => s.sectionId === arrQ.section.sectionId)}
+                            onChange={(e) => setArrQ(buildArrQuestion(sourceSections, Number(e.target.value)))}
+                          >
+                            {sourceSections.map((sec, idx) => (
+                              <option key={sec.sectionId} value={idx}>
+                                {sec.label} ({sec.sentences.length}문장)
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        <span className="label num">
+                          {arrQ.section.label} · {arrQ.picked.length} / {arrQ.answers.length}문장
+                        </span>
+                      </div>
                     </div>
                     {arrQ.answers.map((_, slotIdx) => {
                       const pickedIdx = arrQ.picked[slotIdx]
@@ -1052,7 +1391,7 @@ export default function App() {
                             if (nextPicked.length === arrQ.answers.length) setActivity(recordActivity(1))
                           }}
                         >
-                          <b>{String.fromCharCode(65 + idx)}</b>
+                          <b>{idx < 26 ? String.fromCharCode(65 + idx) : String(idx + 1)}</b>
                           <span>{item.text}</span>
                         </button>
                       ))}
@@ -1073,7 +1412,7 @@ export default function App() {
                               다시 풀기
                             </button>
                           )}
-                          <button className="next" onClick={() => setArrQ(buildArrQuestion(passages))}>
+                          <button className="next" onClick={() => setArrQ(buildArrQuestion(sourceSections))}>
                             다음 문제
                           </button>
                         </div>
@@ -1083,79 +1422,87 @@ export default function App() {
                 )
               })()}
 
-              {practiceTab === 'ttl' && (
-                <>
-                  <div className="qmeta">
-                    <h2>이 지문에 맞는 제목은?</h2>
-                    <div className="qmeta-right">
-                      <span className="subtabs" role="tablist" aria-label="제목 언어">
-                        <button
-                          role="tab"
-                          aria-selected={titleLang === 'en'}
-                          className={titleLang === 'en' ? 'on' : ''}
-                          onClick={() => updateTitleLang('en')}
-                        >
-                          영어 제목
-                        </button>
-                        <button
-                          role="tab"
-                          aria-selected={titleLang === 'ko'}
-                          className={titleLang === 'ko' ? 'on' : ''}
-                          onClick={() => updateTitleLang('ko')}
-                        >
-                          한글 제목
-                        </button>
-                      </span>
-                      <span className="label num">
-                        {passageNo(passages[ttlQ.passageIndex])} · 복습 {titleDueCount}/{passages.length}
-                      </span>
+              {practiceTab === 'ttl' && (() => {
+                const targetPassage = sourcePassages[ttlQ.passageIndex] ?? sourcePassages[0]
+                return (
+                  <>
+                    <div className="qmeta">
+                      <h2>이 지문에 맞는 제목은?</h2>
+                      <div className="qmeta-right">
+                        <span className="subtabs" role="tablist" aria-label="제목 언어">
+                          <button
+                            role="tab"
+                            aria-selected={titleLang === 'en'}
+                            className={titleLang === 'en' ? 'on' : ''}
+                            onClick={() => updateTitleLang('en')}
+                          >
+                            영어 제목
+                          </button>
+                          <button
+                            role="tab"
+                            aria-selected={titleLang === 'ko'}
+                            className={titleLang === 'ko' ? 'on' : ''}
+                            onClick={() => updateTitleLang('ko')}
+                          >
+                            한글 제목
+                          </button>
+                        </span>
+                        <span className="label num">
+                          {passageNo(targetPassage)} · 복습 {titleDueCount}/{sourcePassages.length}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                  <p className="qexcerpt">
-                    {passages[ttlQ.passageIndex].sentences.map((s) => s.en).join(' ')}
-                  </p>
-                  <div className="ttl-opts">
-                    {ttlQ.options.map((optPassageIdx, idx) => {
-                      const cls =
-                        ttlQ.picked === null
-                          ? ''
-                          : optPassageIdx === ttlQ.passageIndex
-                            ? 'ok'
-                            : ttlQ.picked === optPassageIdx
-                              ? 'no'
-                              : ''
-                      return (
-                        <button
-                          key={optPassageIdx}
-                          className={`opt ${cls}`}
-                          onClick={() => answerTitleQuestion(optPassageIdx)}
-                        >
-                          <b className="num">{idx + 1}</b>
-                          <span>
-                            {titleLang === 'en' ? passages[optPassageIdx].title : passages[optPassageIdx].topic}
-                          </span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                  {ttlQ.picked !== null && (
-                    <button
-                      className="next"
-                      onClick={() =>
-                        setTtlQ(buildTtlQuestion(passages, titleLang, titleProgress[titleLang], ttlQ.passageIndex))
-                      }
-                    >
-                      다음 문제
-                    </button>
-                  )}
-                </>
-              )}
+                    <p className="qexcerpt">
+                      {targetPassage.sentences.map((s, idx) => (
+                        <span key={idx}>
+                          {s.subheading && <span className="subhead-inline">{s.subheading}</span>}
+                          {s.en}{' '}
+                        </span>
+                      ))}
+                    </p>
+                    <div className="ttl-opts">
+                      {ttlQ.options.map((opt, idx) => {
+                        const cls =
+                          ttlQ.picked === null
+                            ? ''
+                            : opt.correct
+                              ? 'ok'
+                              : ttlQ.picked === opt.key
+                                ? 'no'
+                                : ''
+                        return (
+                          <button
+                            key={opt.key}
+                            className={`opt ${cls}`}
+                            onClick={() => answerTitleQuestion(opt)}
+                          >
+                            <b className="num">{idx + 1}</b>
+                            <span>{titleLang === 'en' ? opt.en : opt.ko}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                    {ttlQ.picked !== null && (
+                      <button
+                        className="next"
+                        onClick={() =>
+                          setTtlQ(
+                            buildTtlQuestion(sourcePassages, titleLang, titleProgress[titleLang], ttlQ.passageIndex),
+                          )
+                        }
+                      >
+                        다음 문제
+                      </button>
+                    )}
+                  </>
+                )
+              })()}
 
               {practiceTab === 'voc' && (() => {
-                const passage = passages[vocQ.passageIndex]
-                const slotBySentence = new Map<number, { slot: VocSlot; index: number }>()
+                const section = vocQ.section
+                const slotByLocalSentence = new Map<number, { slot: VocSlot; index: number }>()
                 vocQ.slots.forEach((slot, index) => {
-                  slotBySentence.set(slot.sentenceIndex, { slot, index })
+                  slotByLocalSentence.set(slot.localSentenceIndex, { slot, index })
                 })
                 const wrongSlots = vocQ.slots.filter((s) => s.kind !== 'syn')
                 const caughtCount = vocQ.slots.filter(
@@ -1170,20 +1517,42 @@ export default function App() {
                   <>
                     <div className="qmeta">
                       <h2>문맥상 틀린 표현을 모두 고르세요</h2>
-                      <span className="label num">
-                        {passageNo(passage)} · 복습 {vocabDueCount}/{passages.length}
-                      </span>
+                      <div className="qmeta-right">
+                        {source === '교과서' && (
+                          <select
+                            className="sec-select"
+                            aria-label="교과서 소제목 선택"
+                            value={vocQ.sectionIndex}
+                            onChange={(e) =>
+                              setVocQ(
+                                buildVocQuestion(sourceSections, vocabProgress, userGrade, {
+                                  fixedSectionIndex: Number(e.target.value),
+                                }),
+                              )
+                            }
+                          >
+                            {sourceSections.map((sec, idx) => (
+                              <option key={sec.sectionId} value={idx}>
+                                {sec.label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        <span className="label num">
+                          {section.label} · 복습 {vocabDueCount}/{sourceSections.length}
+                        </span>
+                      </div>
                     </div>
 
                     <p className="qexcerpt vpassage">
-                      {passage.sentences.map((sentence, sIdx) => {
-                        const hit = slotBySentence.get(sIdx)
+                      {section.sentences.map((sentence, localIdx) => {
+                        const hit = slotByLocalSentence.get(localIdx)
                         if (!hit) {
-                          return <span key={sIdx}>{sentence.en} </span>
+                          return <span key={localIdx}>{sentence.en} </span>
                         }
                         const { slot, index } = hit
                         const pos = sentence.en.indexOf(slot.originalPhrase)
-                        if (pos < 0) return <span key={sIdx}>{sentence.en} </span>
+                        if (pos < 0) return <span key={localIdx}>{sentence.en} </span>
                         const before = sentence.en.slice(0, pos)
                         const after = sentence.en.slice(pos + slot.originalPhrase.length)
                         const isSelected = vocQ.selected.includes(index)
@@ -1203,7 +1572,7 @@ export default function App() {
                         }
 
                         return (
-                          <span key={sIdx}>
+                          <span key={localIdx}>
                             {before}
                             <button
                               type="button"
@@ -1223,7 +1592,7 @@ export default function App() {
                     {!vocQ.submitted ? (
                       <div className="vact">
                         <span className="label num">
-                          변형 {vocQ.slots.length}개 중 {vocQ.selected.length}개 선택
+                          변형 {vocQ.slots.length}개 중 {vocQ.selected.length}개 선택 (1~{Math.max(4, userGrade)}등급 ∪ 키워드)
                         </span>
                         <button type="button" className="next vsubmit" onClick={submitVocQuestion}>
                           {vocQ.selected.length === 0 ? '모두 맞음으로 채점' : `선택한 ${vocQ.selected.length}개 채점`}
@@ -1265,22 +1634,26 @@ export default function App() {
                             className="next ghost"
                             onClick={() =>
                               setVocQ(
-                                buildVocQuestion(passages, vocabProgress, { fixedIndex: vocQ.passageIndex }),
+                                buildVocQuestion(sourceSections, vocabProgress, userGrade, {
+                                  fixedSectionIndex: vocQ.sectionIndex,
+                                }),
                               )
                             }
                           >
-                            같은 지문 새 변형
+                            같은 {source === '교과서' ? '소제목' : '지문'} 새 변형
                           </button>
                           <button
                             type="button"
                             className="next"
                             onClick={() =>
                               setVocQ(
-                                buildVocQuestion(passages, vocabProgress, { excludeIndex: vocQ.passageIndex }),
+                                buildVocQuestion(sourceSections, vocabProgress, userGrade, {
+                                  excludeSectionIndex: vocQ.sectionIndex,
+                                }),
                               )
                             }
                           >
-                            다음 지문
+                            다음 {source === '교과서' ? '소제목' : '지문'}
                           </button>
                         </div>
                       </>
@@ -1393,10 +1766,19 @@ export default function App() {
                   <span className="msg msg-muted opt-hide">
                     {recallStyle === 'meaning' ? '뜻과 해석을 떠올려 보세요' : '빈칸 표현을 떠올려 보세요'}
                   </span>
-                  <button className="go" onClick={() => setRevealed(true)}>
+                  <button className="go" onClick={() => setRevealed(true)} disabled={!activeRecallCard}>
                     정답 보기
                     <kbd>Space</kbd>
                   </button>
+                  {activeRecallCard && (
+                    <button
+                      type="button"
+                      title="현재 표현을 휴지통으로 보내기"
+                      onClick={() => moveCardToTrash(activeRecallCard.cardId)}
+                    >
+                      삭제
+                    </button>
+                  )}
                 </>
               )}
               <span className="sep" />
@@ -1452,6 +1834,28 @@ export default function App() {
             </div>
           )}
         </div>
+      )}
+
+      {modalTab !== null && (
+        <VocabManagerModal
+          initialTab={modalTab}
+          passageTitle={currentPassage.title}
+          passageLabel={`${currentPassage.source} ${passageNo(currentPassage)}`}
+          recallStyle={recallStyle}
+          userGrade={userGrade}
+          dailyNewUsed={currentDailyNewUsed}
+          activeCards={currentRecallCards}
+          trashedCards={currentTrashedCards}
+          hiddenByGradeCount={currentHiddenByGradeCount}
+          progress={recallProgress[recallStyle][currentPassage.id]}
+          allPassages={allPassages}
+          onClose={() => setModalTab(null)}
+          onChangeGrade={updateUserGrade}
+          onTrashCard={moveCardToTrash}
+          onRestoreCard={restoreCardFromTrash}
+          onRestoreAll={restoreAllFromTrash}
+          onDeleteCustomForever={(cardId) => removeCustomForever(recallStyle, currentPassage.id, cardId)}
+        />
       )}
     </div>
   )
