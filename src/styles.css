@@ -534,16 +534,11 @@ h2 {
 
 .n {
   display: inline-block;
-  min-width: 24px;
+  margin-right: 6px;
   font-size: 12px;
   font-weight: 700;
   color: var(--accent);
   vertical-align: 2px;
-}
-
-.prose .n {
-  min-width: auto;
-  margin-right: 4px;
 }
 
 .hideN .n {
@@ -1020,7 +1015,7 @@ h2 {
   }
 
   .sheet.lr .n {
-    min-width: 18px;
+    margin-right: 4px;
     font-size: 11px;
   }
 
