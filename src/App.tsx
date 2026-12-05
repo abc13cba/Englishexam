@@ -15,6 +15,7 @@ type SheetLayout = 'lr' | 'tb'
 type SheetGrouping = 'paired' | 'separate'
 type PracticeTab = 'arr' | 'ttl' | 'voc'
 type RecallStyle = 'meaning' | 'cloze'
+type TitleLang = 'en' | 'ko'
 
 type RecallItem = {
   cardId: string
@@ -65,6 +66,7 @@ const RECALL_STYLE_KEY = 'readon-recall-style'
 const LAYOUT_KEY = 'readon-sheet-layout'
 const GROUPING_KEY = 'readon-sheet-grouping'
 const CUSTOM_FOCUS_KEY = 'readon-custom-focus'
+const TITLE_LANG_KEY = 'readon-title-lang'
 const RATING_LABELS: RatingLabel[] = ['다시', '어려움', '보통', '쉬움']
 
 function readCustomFocus(): Record<string, CustomFocusUnit[]> {
@@ -288,9 +290,17 @@ export default function App() {
 
   // Practice state
   const [practiceTab, setPracticeTab] = useState<PracticeTab>('arr')
+  const [titleLang, setTitleLang] = useState<TitleLang>(() =>
+    localStorage.getItem(TITLE_LANG_KEY) === 'ko' ? 'ko' : 'en',
+  )
   const [arrQ, setArrQ] = useState<ArrQuestion>(() => buildArrQuestion(passages))
   const [ttlQ, setTtlQ] = useState<TtlQuestion>(() => buildTtlQuestion(passages))
   const [vocQ, setVocQ] = useState<VocQuestion>(() => buildVocQuestion(passages))
+
+  const updateTitleLang = (next: TitleLang) => {
+    setTitleLang(next)
+    localStorage.setItem(TITLE_LANG_KEY, next)
+  }
 
   const currentPassage = passages[passageIndex] ?? passages[0]
   const currentCustomUnits = customFocusByPassage[currentPassage.id] ?? []
@@ -954,14 +964,30 @@ export default function App() {
                 <>
                   <div className="qmeta">
                     <h2>이 지문에 맞는 제목은?</h2>
-                    <span className="label">{passageNo(passages[ttlQ.passageIndex])}</span>
+                    <div className="qmeta-right">
+                      <span className="subtabs" role="tablist" aria-label="제목 언어">
+                        <button
+                          role="tab"
+                          aria-selected={titleLang === 'en'}
+                          className={titleLang === 'en' ? 'on' : ''}
+                          onClick={() => updateTitleLang('en')}
+                        >
+                          영어 제목
+                        </button>
+                        <button
+                          role="tab"
+                          aria-selected={titleLang === 'ko'}
+                          className={titleLang === 'ko' ? 'on' : ''}
+                          onClick={() => updateTitleLang('ko')}
+                        >
+                          한글 제목
+                        </button>
+                      </span>
+                      <span className="label">{passageNo(passages[ttlQ.passageIndex])}</span>
+                    </div>
                   </div>
                   <p className="qexcerpt">
-                    {passages[ttlQ.passageIndex].sentences
-                      .slice(0, 3)
-                      .map((s) => s.en)
-                      .join(' ')}{' '}
-                    …
+                    {passages[ttlQ.passageIndex].sentences.map((s) => s.en).join(' ')}
                   </p>
                   {ttlQ.options.map((optPassageIdx, idx) => {
                     const cls =
@@ -983,7 +1009,9 @@ export default function App() {
                         }}
                       >
                         <b className="num">{idx + 1}</b>
-                        <span>{passages[optPassageIdx].title}</span>
+                        <span>
+                          {titleLang === 'en' ? passages[optPassageIdx].title : passages[optPassageIdx].topic}
+                        </span>
                       </button>
                     )
                   })}
