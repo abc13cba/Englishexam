@@ -400,7 +400,7 @@ h2 {
 }
 
 .col {
-  padding: 28px 32px;
+  padding: 24px 28px;
   min-width: 0;
 }
 
@@ -430,8 +430,16 @@ h2 {
 }
 
 .pair-cell {
-  padding: 16px 24px;
+  padding: 16px 28px;
   min-width: 0;
+}
+
+.pair-row:first-child .pair-cell {
+  padding-top: 24px;
+}
+
+.pair-row:last-child .pair-cell {
+  padding-bottom: 24px;
 }
 
 .sheet.lr .pair-cell + .pair-cell {
@@ -445,6 +453,10 @@ h2 {
 .sheet.tb .pair-cell.ko {
   padding-top: 4px;
   padding-bottom: 16px;
+}
+
+.sheet.tb .pair-row:last-child .pair-cell.ko {
+  padding-bottom: 24px;
 }
 
 .pair-row.cur,
@@ -468,7 +480,7 @@ h2 {
   margin: 0 -10px 2px;
   border-radius: 10px;
   font-size: 17px;
-  line-height: 1.75;
+  line-height: 1.8;
   transition: background-color 0.2s;
   word-break: keep-all;
   overflow-wrap: break-word;
@@ -482,13 +494,13 @@ h2 {
 
 .prose {
   font-size: 17px;
-  line-height: 1.85;
+  line-height: 1.8;
 }
 
 .col.ko .prose {
   font-size: 15.5px;
   color: var(--ink2);
-  line-height: 1.9;
+  line-height: 1.82;
 }
 
 .prose .s {
@@ -503,7 +515,7 @@ h2 {
 .ko .s {
   font-size: 15.5px;
   color: var(--ink2);
-  line-height: 1.8;
+  line-height: 1.82;
 }
 
 .s.cur,
@@ -978,14 +990,26 @@ h2 {
     padding: 14px 18px;
   }
 
+  .pair-row:first-child .pair-cell {
+    padding-top: 18px;
+  }
+
+  .sheet.tb .pair-row:first-child .pair-cell.ko {
+    padding-top: 4px;
+  }
+
   .sheet.lr .pair-cell {
     padding: 12px;
+  }
+
+  .sheet.lr .pair-row:first-child .pair-cell {
+    padding-top: 14px;
   }
 
   .sheet.lr .s,
   .sheet.lr .prose {
     font-size: 13.5px;
-    line-height: 1.65;
+    line-height: 1.68;
   }
 
   .sheet.lr .ko .s,
