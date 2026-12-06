@@ -25,6 +25,7 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck:worker
       - run: npm run validate:banks -- --full
+      - run: node --experimental-strip-types scripts/validate-passage-audio.mts
       - run: npm run build
       - run: npm run test:worker
 

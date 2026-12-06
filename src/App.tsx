@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronRight, HelpCircle, Moon, Square, Sun, Volume2, X } from 'lucide-react'
 import AccountSheet from './components/AccountSheet'
 import ArrangeSlots from './components/ArrangeSlots'
@@ -17,6 +17,7 @@ import {
   type TrapType,
 } from './content/generated/index'
 import { mock2026SepG2Passages } from './content/mock2026SepG2'
+import passageAudio from './content/passageAudio.json'
 import { textbookNeungyul2Passages } from './content/textbookNeungyul2'
 import type { AuthUser, UiPrefs } from './lib/apiClient'
 import { authStore, getActiveOwnerId } from './lib/authStore'
@@ -65,6 +66,7 @@ import {
 } from './lib/fsrsPipelines'
 import type { AnkiProgress, RatingLabel } from './lib/fsrsScheduler'
 import { createSyncEngine } from './lib/syncEngine'
+import { usePassageAudio, type PassageAudio } from './lib/usePassageAudio'
 import type { Passage, SourceType, VocabGrade } from './types'
 
 type Page = 'home' | 'passage' | 'practice'
@@ -72,6 +74,7 @@ type SheetLayout = 'lr' | 'tb'
 type SheetGrouping = 'paired' | 'separate'
 type PracticeTab = 'arr' | 'ttl' | 'voc'
 type PracticeFilter = 'all' | number
+const PASSAGE_AUDIO: Partial<Record<string, PassageAudio>> = passageAudio
 
 type PendingSelection = {
   sentenceIndex: number
@@ -481,6 +484,11 @@ export default function App() {
     [],
   )
 
+  const reportAudioError = useCallback(() => {
+    pushToast('warn', '음성을 재생하지 못했어요. 잠시 후 다시 눌러 주세요.')
+  }, [pushToast])
+  const { playback, play: playAudio, stop: stopAudio } = usePassageAudio(reportAudioError)
+
   useEffect(() => {
     const timers = toastTimersRef.current
     return () => {
@@ -539,11 +547,12 @@ export default function App() {
   const [showNumbers, setShowNumbers] = useState<boolean>(() => initialPrefs.showNumbers ?? true)
   const [showStudyExpressions, setShowStudyExpressions] = useState(() => initialPrefs.showStudyExpressions ?? false)
 
-  // Audio playback & active sentence scroll container
-  const [audioPlaying, setAudioPlaying] = useState(false)
-  const [audioSentenceIndex, setAudioSentenceIndex] = useState(-1)
-  const audioActiveRef = useRef(false)
+  const [sentenceListening, setSentenceListening] = useState(false)
+  const audioSentenceIndex = playback?.status === 'playing' ? playback.index : -1
+  const audioAsset = PASSAGE_AUDIO[currentPassage.id]
+  const availableAudio = audioAsset?.cues.length === currentPassage.sentences.length + 1 ? audioAsset : undefined
   const sheetRef = useRef<HTMLDivElement | null>(null)
+  const dockRef = useRef<HTMLDivElement | null>(null)
   const passagePickerRef = useRef<HTMLDivElement>(null)
   const practicePickerRef = useRef<HTMLDivElement>(null)
 
@@ -889,42 +898,9 @@ export default function App() {
     }
   }, [])
 
-  const stopAudio = useCallback(() => {
-    audioActiveRef.current = false
-    setAudioPlaying(false)
-    setAudioSentenceIndex(-1)
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel()
-    }
-  }, [])
-
-  const speakFrom = useCallback(
-    (passage: Passage, startIndex: number) => {
-      if (!audioActiveRef.current || startIndex >= passage.sentences.length) {
-        stopAudio()
-        return
-      }
-      setAudioSentenceIndex(startIndex)
-      if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-        globalThis.setTimeout(() => speakFrom(passage, startIndex + 1), 1800)
-        return
-      }
-      window.speechSynthesis.cancel()
-      const utterance = new SpeechSynthesisUtterance(passage.sentences[startIndex].en)
-      utterance.lang = 'en-US'
-      utterance.rate = 0.95
-      utterance.onend = () => {
-        if (audioActiveRef.current) speakFrom(passage, startIndex + 1)
-      }
-      utterance.onerror = () => {
-        if (audioActiveRef.current) stopAudio()
-      }
-      window.speechSynthesis.speak(utterance)
-    },
-    [stopAudio],
-  )
-
-  useEffect(() => () => stopAudio(), [stopAudio])
+  useEffect(() => {
+    stopAudio()
+  }, [currentPassage.id, stopAudio])
 
   const changeSource = (nextSource: SourceType) => {
     const nextPassages = nextSource === '교과서' ? textbookNeungyul2Passages : mock2026SepG2Passages
@@ -1095,15 +1071,45 @@ export default function App() {
   }
 
   const toggleAudio = () => {
-    if (audioPlaying) {
+    if (playback) {
       stopAudio()
       return
     }
-    setRecallMode(false)
-    setRevealed(false)
-    audioActiveRef.current = true
-    setAudioPlaying(true)
-    speakFrom(currentPassage, 0)
+    if (!availableAudio) return
+    setSentenceListening(false)
+    void playAudio(availableAudio)
+  }
+
+  const toggleSentenceListening = () => {
+    stopAudio()
+    clearSelection()
+    setSentenceListening((active) => !active)
+  }
+
+  const canListenBySentence = Boolean(availableAudio) && sentenceListening && !recallMode
+
+  const sentencePlaybackProps = (index: number, text: string) => {
+    if (!canListenBySentence || !availableAudio) return undefined
+    const active = playback?.mode === 'sentence' && playback.index === index
+    const listen = () => {
+      if (active) stopAudio()
+      else void playAudio(availableAudio, index)
+    }
+    return {
+      role: 'button',
+      tabIndex: 0,
+      'aria-label': `${index + 1}번 문장 듣기. ${text}`,
+      'aria-pressed': active,
+      onClick: () => {
+        const selection = window.getSelection()
+        if (!selection || selection.isCollapsed) listen()
+      },
+      onKeyDown: (event: ReactKeyboardEvent<HTMLSpanElement>) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return
+        event.preventDefault()
+        if (!event.repeat) listen()
+      },
+    }
   }
 
   const toggleRecall = () => {
@@ -1147,16 +1153,21 @@ export default function App() {
 
   const activeSentenceIdx = recallMode
     ? (activeRecallCard?.sentenceIndex ?? -1)
-    : audioPlaying
-      ? audioSentenceIndex
-      : -1
+    : audioSentenceIndex
+  const playingPassage = playback?.mode === 'passage'
 
   useEffect(() => {
-    if (page !== 'passage' || activeSentenceIdx < 0) return
-    const target = sheetRef.current?.querySelector<HTMLElement>(
+    if (page !== 'passage' || activeSentenceIdx < 0 || (!recallMode && !playingPassage)) return
+    const row = sheetRef.current?.querySelector<HTMLElement>(
       `[data-active-sidx="${activeSentenceIdx}"]`,
     )
-    if (!target) return
+    if (!row) return
+    const target = !recallMode ? (row.querySelector<HTMLElement>('.pair-cell.en') ?? row) : row
+    if (!recallMode) {
+      const bounds = target.getBoundingClientRect()
+      const visibleBottom = dockRef.current?.getBoundingClientRect().top ?? window.innerHeight
+      if (bounds.top >= 8 && bounds.bottom <= visibleBottom - 8) return
+    }
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -1164,7 +1175,7 @@ export default function App() {
       behavior: reduced ? 'auto' : 'smooth',
       block: 'center',
     })
-  }, [page, activeSentenceIdx, currentPassage.id, grouping, layout])
+  }, [page, activeSentenceIdx, currentPassage.id, grouping, layout, playingPassage, recallMode])
 
   const rateRecall = useCallback(
     (rating: RatingLabel) => {
@@ -1767,7 +1778,7 @@ export default function App() {
                 {!recallMode && (
                   <button
                     type="button"
-                    className="tool-pill study-toggle"
+                    className="tool-pill"
                     aria-pressed={showStudyExpressions}
                     title="체화 목록의 표현에 밑줄을 표시합니다"
                     onClick={toggleStudyExpressions}
@@ -1775,11 +1786,29 @@ export default function App() {
                     표현 표시
                   </button>
                 )}
+                {!recallMode && (
+                  <button
+                    type="button"
+                    className="tool-pill"
+                    aria-pressed={canListenBySentence}
+                    aria-describedby={canListenBySentence ? 'sentence-listening-guide' : undefined}
+                    disabled={!availableAudio}
+                    onClick={toggleSentenceListening}
+                  >
+                    문장 듣기
+                  </button>
+                )}
                 <button type="button" className="tool-pill accent" onClick={() => setModalTab('test')}>
                   <span className="num">{userGrade}등급</span>
                 </button>
               </div>
             </div>
+
+            {canListenBySentence && (
+              <p className="sentence-listening-guide" id="sentence-listening-guide" role="status">
+                <Volume2 size={16} aria-hidden="true" /> 영어 문장을 누르면 그 문장만 재생돼요.
+              </p>
+            )}
 
             {grouping === 'paired' ? (
               <div ref={sheetRef} className={`sheet ${layout} paired ${showNumbers ? '' : 'hideN'}`}>
@@ -1805,14 +1834,12 @@ export default function App() {
                         data-active-sidx={idx}
                         className={`pair-row ${isRecallSentence ? 'cur' : ''} ${isPlayingSentence ? 'play' : ''}`}
                       >
-                        <div
-                          lang="en"
-                          className={`pair-cell en ${audioPlaying ? 'clickable' : ''}`}
-                          onClick={() => {
-                            if (audioPlaying) speakFrom(currentPassage, idx)
-                          }}
-                        >
-                          <span className="s" data-sidx={idx}>
+                        <div lang="en" className="pair-cell en">
+                          <span
+                            className={`s${canListenBySentence ? ' sentence-listen-target' : ''}`}
+                            data-sidx={idx}
+                            {...sentencePlaybackProps(idx, sentence.en)}
+                          >
                             <span className="n num">{idx + 1}</span>
                             {renderPhraseParts(sentence.en, activeRecallCard?.phrase ?? '', mode, readingRanges?.get(idx))}
                             {isRecallSentence && activeRecallCard.meaning && (
@@ -1858,10 +1885,8 @@ export default function App() {
                           <span
                             data-sidx={idx}
                             data-active-sidx={idx}
-                            className={`s ${isRecallSentence ? 'cur' : ''} ${isPlayingSentence ? 'play' : ''} ${audioPlaying ? 'clickable' : ''}`}
-                            onClick={() => {
-                              if (audioPlaying) speakFrom(currentPassage, idx)
-                            }}
+                            className={`s ${isRecallSentence ? 'cur' : ''} ${isPlayingSentence ? 'play' : ''}${canListenBySentence ? ' sentence-listen-target' : ''}`}
+                            {...sentencePlaybackProps(idx, sentence.en)}
                           >
                             <span className="n num">{idx + 1}</span>
                             {renderPhraseParts(sentence.en, activeRecallCard?.phrase ?? '', mode, readingRanges?.get(idx))}
@@ -2489,7 +2514,7 @@ export default function App() {
       )}
 
       {page === 'passage' && (
-        <div className="dockwrap">
+        <div className="dockwrap" ref={dockRef}>
           {recallMode ? (
             <div className="dock">
               <span className="dock-seg only-d" role="tablist" aria-label="체화 모드">
@@ -2598,14 +2623,20 @@ export default function App() {
                 번호
               </button>
               <span className="sep" />
-              <button className={audioPlaying ? 'on' : ''} onClick={toggleAudio}>
-                {audioPlaying ? (
+              <button
+                type="button"
+                className={`audio-button${playback ? ' on' : ''}`}
+                aria-label={playback?.status === 'loading' ? '음성 불러오기 취소' : playback ? '음성 정지' : '전체 듣기'}
+                disabled={!availableAudio && !playback}
+                onClick={toggleAudio}
+              >
+                {playback ? (
                   <>
-                    <Square size={12} fill="currentColor" aria-hidden="true" /> 정지
+                    <Square size={12} fill="currentColor" aria-hidden="true" /> {playback.status === 'loading' ? '취소' : '정지'}
                   </>
                 ) : (
                   <>
-                    <Volume2 size={15} strokeWidth={1.8} aria-hidden="true" /> 음성
+                    <Volume2 size={15} strokeWidth={1.8} aria-hidden="true" /> 전체 듣기
                   </>
                 )}
               </button>

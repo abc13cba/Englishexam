@@ -1,14 +1,15 @@
-"""Tier 2 E2E Boundary, Corner & Negative Tests — Features F-09, F-10, F-11 (18 tests).
+"""Tier 2 E2E Boundary, Corner & Negative Tests — Features F-09, F-10, F-11 (19 tests).
 
 Covers:
 - T2-F09-01..05: Tutorial Step 1 skip persistence, Step 1/Step 5 button bounds, AuthScreen non-blocking, replay state preservation, rapid clicks
-- T2-F10-01..08: Mobile layout, stable passage switching, color theme, and reader expression marking
+- T2-F10-01..09: Mobile layout, passage switching, reader preferences, and audio playback
 - T2-F11-01..05: Unknown /api/* JSON 404, wrong HTTP method 405/404, corrupt localStorage resilience, dist zero Supabase strings, 5-way concurrent PUT /api/sync
 """
 
 from __future__ import annotations
 
 import concurrent.futures
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -279,12 +280,12 @@ class TestT2F09TutorialBoundary(E2ETestCase):
 
 
 # ---------------------------------------------------------------------------
-# Feature F-10 Boundary & Negative Tests (T2-F10-01..08)
+# Feature F-10 Boundary & Negative Tests (T2-F10-01..09)
 # ---------------------------------------------------------------------------
 
 
 class TestT2F10MobileUxBoundary(E2ETestCase):
-    """T2-F10-01..08: Mobile layout, passage selection, and reading preferences."""
+    """T2-F10-01..09: Mobile layout, passage selection, and reading tools."""
 
     def test_t2_f10_01_mobile_360_dock_fits_completely_without_clipping(self) -> None:
         """T2-F10-01: At 360x740, .dock fits inside [0..360] in reading, recall pre-reveal, and recall 4-rating states."""
@@ -523,6 +524,56 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
         check_active_marks()
         toggle.tap()
         self.assertEqual(all_marks.count(), 0)
+
+    def test_t2_f10_09_passage_audio_advances_and_single_sentence_stops(self) -> None:
+        """Full audio moves the highlight and a tapped English sentence plays only its own clip."""
+        manifest = json.loads((REPO_ROOT / 'src/content/passageAudio.json').read_text(encoding='utf8'))
+        cues = manifest['mock-2026-09-18']['cues']
+        page = self.new_page(viewport=VIEWPORT_MOBILE_360, is_mobile=True, has_touch=True)
+        page.add_init_script("""(() => {
+            window.audioStarts = [];
+            const original = AudioBufferSourceNode.prototype.start;
+            AudioBufferSourceNode.prototype.start = function (...args) {
+                const [, offset, duration] = args;
+                window.audioStarts.push({ offset, duration: duration ?? null });
+                return original.apply(this, args);
+            };
+        })();""")
+        enter_app_as_guest(page, self.base_url)
+        _open_nav_tab(page, '지문')
+        dock = page.locator('.dock')
+        entire = dock.get_by_role('button', name='전체 듣기', exact=True)
+        stop = dock.get_by_role('button', name='음성 정지', exact=True)
+        active = page.locator('.sheet [data-active-sidx].play')
+
+        entire.tap()
+        for index in range(3):
+            page.locator(f'.sheet [data-active-sidx="{index}"].play').wait_for(
+                state='visible', timeout=round(cues[index] * 1000) + 12000,
+            )
+        self.assertEqual(page.evaluate('window.audioStarts'), [{'offset': 0, 'duration': None}])
+        stop.tap()
+        self.assertEqual(active.count(), 0)
+
+        page.get_by_role('button', name='문장 듣기', exact=True).tap()
+        second = page.get_by_role('button', name=re.compile(r'^2번 문장 듣기'))
+        second.tap()
+        page.locator('.sheet [data-active-sidx="1"].play').wait_for(state='visible')
+        self.assertEqual(second.get_attribute('aria-pressed'), 'true')
+        self.assertAlmostEqual(page.evaluate('window.audioStarts.at(-1).offset'), cues[1])
+        self.assertAlmostEqual(page.evaluate('window.audioStarts.at(-1).duration'), cues[2] - cues[1])
+        entire.wait_for(state='visible', timeout=round((cues[2] - cues[1]) * 1000) + 10000)
+        self.assertEqual(active.count(), 0)
+        self.assertEqual(page.evaluate('window.audioStarts.length'), 2)
+
+        dock.get_by_role('button', name='보기 방식 전환').tap()
+        first = page.get_by_role('button', name=re.compile(r'^1번 문장 듣기'))
+        first.focus()
+        first.press('Enter')
+        page.locator('.sheet [data-active-sidx="0"].play').wait_for(state='visible')
+        self.assertAlmostEqual(page.evaluate('window.audioStarts.at(-1).duration'), cues[1])
+        dock.get_by_role('button', name='체화', exact=True).tap()
+        self.assertEqual(active.count(), 0)
 
     def test_t2_f10_04_mobile_390_primary_tap_targets_min_44px(self) -> None:
         """T2-F10-04: On 390x844 mobile, primary interactive touch targets meet >= 44px minimum size."""

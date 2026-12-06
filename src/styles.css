@@ -595,8 +595,19 @@ h2 {
   background: transparent;
 }
 
-.s.clickable {
+.s.sentence-listen-target {
   cursor: pointer;
+}
+
+.s.sentence-listen-target:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .s.sentence-listen-target:hover {
+    background: var(--tint);
+  }
 }
 
 .n {
@@ -1591,10 +1602,24 @@ h2 {
   box-shadow: none;
 }
 
-.study-toggle[aria-pressed="true"] {
+.tool-pill[aria-pressed="true"] {
   background: var(--tint);
   color: var(--accent);
   box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.sentence-listening-guide {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  color: var(--ink2);
+  font-size: 13px;
+}
+
+.sentence-listening-guide svg {
+  flex: none;
+  color: var(--accent);
 }
 
 .pill-sub {
@@ -3367,6 +3392,16 @@ h2 {
 
   .nav button {
     flex: 1;
+  }
+}
+
+@media (max-width: 345px) {
+  .dock {
+    gap: 3px;
+  }
+
+  .dock .audio-button svg {
+    display: none;
   }
 }
 
