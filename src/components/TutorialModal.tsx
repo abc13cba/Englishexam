@@ -85,6 +85,13 @@ export function TutorialModal({ onComplete, onSkip }: TutorialModalProps) {
   }, [stepIndex])
 
   useEffect(() => {
+    for (const step of STEPS.slice(1)) {
+      const image = new Image()
+      image.src = step.image
+    }
+  }, [])
+
+  useEffect(() => {
     const prev = document.activeElement as HTMLElement | null
     boxRef.current?.focus()
     return () => {
@@ -129,7 +136,7 @@ export function TutorialModal({ onComplete, onSkip }: TutorialModalProps) {
 
         <div className="modal-body" ref={bodyRef}>
           <div className="tut-visual">
-            <img src={step.image} width={390} height={step.height} alt={`read:on 화면 예시 · ${step.title}`} />
+            <img key={step.image} src={step.image} width={390} height={step.height} alt={`read:on 화면 예시 · ${step.title}`} />
             {step.showMoveArrow && <span className="tut-move-arrow" aria-hidden="true" />}
             {step.annotations.map(({ x, y, label }, index) => (
               <span key={label} className="tut-marker num" style={{ left: `${x}%`, top: `${y}%` }} aria-hidden="true">
