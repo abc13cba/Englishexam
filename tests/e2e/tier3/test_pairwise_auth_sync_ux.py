@@ -631,7 +631,7 @@ class TestTier3PairwiseAuthSyncUX(E2ETestCase):
             own.get_by_text(f"@{admin_info['username']}", exact=True).wait_for()
             self.assertNotIn("그룹", sheet.inner_text())
 
-        primary_sheet_btns = sheet.get_by_role("button", name=re.compile(r"튜토리얼|로그아웃|재발급|복사|저장|변경"))
+        primary_sheet_btns = sheet.get_by_role("button", name=re.compile(r"튜토리얼|로그아웃|저장|변경|새로고침|비번 초기화|활성화"))
         assert_min_tap_targets(page, primary_sheet_btns, min_px=44.0, label="T3-14 AccountSheet primary buttons 360px")
 
     def test_t3_15_member_nickname_change_keeps_login_and_syncs_to_new_device(self) -> None:
