@@ -599,7 +599,8 @@ h2 {
   cursor: pointer;
 }
 
-.s.sentence-listen-target:focus-visible {
+.s.sentence-listen-target:focus-visible,
+.s.sentence-listen-target:has(> .sentence-audio-shortcut:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
@@ -1640,16 +1641,14 @@ h2 {
 }
 
 .sentence-audio-shortcut {
-  display: inline-grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  margin-inline-end: 5px;
+  position: absolute;
+  width: 1px;
+  height: 1px;
   padding: 0;
-  vertical-align: middle;
-  border-radius: 8px;
-  background: var(--tint);
-  color: var(--accent);
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  pointer-events: none;
 }
 
 .pill-sub {

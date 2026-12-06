@@ -1116,9 +1116,7 @@ export default function App() {
               event.stopPropagation()
               listen()
             }}
-          >
-            <Volume2 size={15} aria-hidden="true" />
-          </button>
+          />
         ),
       }
     }

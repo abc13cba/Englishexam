@@ -621,16 +621,34 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
         dock = page.locator('.dock')
         self.assertTrue(dock.get_by_role('button', name='전체 듣기', exact=True).is_visible())
         self.assertEqual(sentence.locator('[role="button"] [role="button"]').count(), 0)
+        self.assertEqual(sentence.locator('svg').count(), 0)
 
-        shortcut = sentence.get_by_role('button', name=re.compile(r'^2번 문장 듣기'))
-        shortcut.tap()
+        sentence.scroll_into_view_if_needed()
+        point = sentence.evaluate("""node => {
+            const word = 'teacher';
+            const text = Array.from(node.childNodes).find(child =>
+                child.nodeType === Node.TEXT_NODE && child.textContent.includes(word));
+            const start = text.textContent.indexOf(word);
+            const range = new Range();
+            range.setStart(text, start);
+            range.setEnd(text, start + word.length);
+            const bounds = range.getBoundingClientRect();
+            return [bounds.x + bounds.width / 2, bounds.y + bounds.height / 2];
+        }""")
+        page.touchscreen.tap(*point)
         stop = dock.get_by_role('button', name='음성 정지', exact=True)
         stop.wait_for(state='visible')
         stop.tap()
         self.assertTrue(korean.is_visible())
 
+        shortcut = sentence.get_by_role('button', name=re.compile(r'^2번 문장 듣기'))
+        shortcut.press('Enter')
+        stop.wait_for(state='visible')
+        stop.tap()
+
         dock.get_by_role('button', name='보기 방식 전환').tap()
         sentence = page.locator('.sheet [data-sidx="1"]')
+        self.assertEqual(sentence.locator('svg').count(), 0)
         sentence.get_by_role('button', name='promotional, 한글 뜻 보기', exact=True).tap()
         self.assertIn(f'{meaning} brochure', sentence.inner_text())
 

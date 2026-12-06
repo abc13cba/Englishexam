@@ -25,7 +25,7 @@ const STEPS: TutorialStep[] = [
   {
     title: '지문 골라 읽기',
     image: readingImage,
-    height: 534,
+    height: 533,
     annotations: [
       { x: 45.8, y: 3, label: '지문 탭 열기' },
       { x: 20, y: 15, label: '모의고사 또는 교과서' },
