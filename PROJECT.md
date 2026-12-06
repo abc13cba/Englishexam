@@ -108,9 +108,9 @@ Every Survey feature assigned a milestone (none unassigned).
 |---|------|-------|--------------|--------|
 | M1 | Foundation: Docs Rename, Focus Tagging & QA Gate | F-01 (docs), F-02, F-03 + `src/content/generated/types.ts` | none | DONE (`sub_orch_m1_resumed` PASS 5/5) |
 | M2 | Mass Problem Generation (Banks A, B, D) | F-04 (3,051+ vocab), F-05 (218 `제목·주장`, 4:10 ratio), F-06 (100 level test) | M1 | DONE (`sub_orch_m2_gen3` Wave 2 PASS 5/5: Aud CLEAN, Rev1/2 APPROVE, Chal1/2 PASS) |
-| M3 | Full Backend, Cloudflare D1 & ~10-User Auth/Sync API | F-08 (Worker `/api/*`, D1 schema, Auth/Admin/Sync, client `apiClient`/`syncEngine`/`authStore`/`fsrsPipelines` ownerId, dead Supabase cleanup) | none (parallel with M1/M2) | IN_PROGRESS (M3a PASS 5/5; M3b Wave 1 FAIL on 3 concurrency bugs → `sub_orch_m3b_fix`) |
-| M4 | App Integration: Banks, Auth UI, Tutorial & Sync | F-01 (UI), F-07, F-08 (UI), F-09 + functional P0 fixes | M2, M3 | PLANNED |
-| M5 | Final Mobile-First UI/UX Design Audit & Polish | F-10 (all 4 design skills + mobile ergonomics + 0px CLS + 360/390/1280px visual verification) | M4 | PLANNED |
+| M3 | Full Backend, Cloudflare D1 & ~10-User Auth/Sync API | F-08 (Worker `/api/*`, D1 schema, Auth/Admin/Sync, client `apiClient`/`syncEngine`/`authStore`/`fsrsPipelines` ownerId, dead Supabase cleanup) | none (parallel with M1/M2) | DONE (`sub_orch_m3b_fix` PASS 5/5; checkpoint commit `c182e4f`) |
+| M4 | App Integration: Banks, Auth UI, Tutorial & Sync | F-01 (UI), F-07, F-08 (UI), F-09 + functional P0 fixes | M2, M3 | DONE (`sub_orch_m4` Wave 2 PASS 5/5; checkpoint commit `296a0be`) |
+| M5 | Final Mobile-First UI/UX Design Audit & Polish | F-10 (all 4 design skills + mobile ergonomics + 0px CLS + 360/390/1280px visual verification) | M4 | IN_PROGRESS (`sub_orch_m5`) |
 | M6 | Final Milestone: E2E Pass (Tiers 1–4) & Tier 5 Hardening | F-11 (Phase 1 sequential Tiers 1→4 pass, Phase 2 Tier 5 adversarial hardening, whole-project Forensic Audit) | M5, E2E Track (`TEST_READY.md`) | PLANNED |
 | E2E | E2E Testing Track (Parallel) | Opaque-box 4-tier E2E suite (`TEST_INFRA.md`, `tests/e2e/*`, `TEST_READY.md`) | none (parallel from start) | DONE (`e2e_orch_4` PASS 5/5; `TEST_READY.md` published, 142 tests) |
 

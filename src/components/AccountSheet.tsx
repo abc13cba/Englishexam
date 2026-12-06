@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { BookOpen, Copy, KeyRound, LogOut, RefreshCw, X } from 'lucide-react'
 import { ApiClientError, apiClient, type AdminUserSummary } from '../lib/apiClient'
 import type { AuthState } from '../lib/authStore'
 import type { SyncStatus, SyncStatusKind } from '../lib/syncEngine'
@@ -109,6 +110,15 @@ export function AccountSheet({
   const [resetTargetId, setResetTargetId] = useState<string | null>(null)
   const [resetPasswordVal, setResetPasswordVal] = useState('')
   const [busyUserId, setBusyUserId] = useState<string | null>(null)
+  const boxRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null
+    boxRef.current?.focus()
+    return () => {
+      prev?.focus()
+    }
+  }, [])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -284,14 +294,19 @@ export function AccountSheet({
       aria-label="계정 및 동기화 설정"
       onClick={onClose}
     >
-      <div className="modal-box account-sheet" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={boxRef}
+        tabIndex={-1}
+        className="modal-box account-sheet"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-head">
           <div>
             <span className="label">계정 · 클라우드 동기화</span>
             <h3>{isAuthenticated ? auth.user?.displayName : '게스트 모드'}</h3>
           </div>
           <button type="button" className="sel-close" aria-label="닫기" onClick={onClose}>
-            ✕
+            <X size={18} strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
 
@@ -376,6 +391,7 @@ export function AccountSheet({
                     className="mitem-btn primary"
                     onClick={() => handleCopyCode(auth.bootstrapInviteCode!)}
                   >
+                    <Copy size={14} strokeWidth={1.75} aria-hidden="true" />
                     복사
                   </button>
                 </div>
@@ -409,6 +425,7 @@ export function AccountSheet({
                   disabled={syncingManual || syncStatus.kind === 'syncing'}
                   onClick={handleSyncNow}
                 >
+                  <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
                   {syncingManual || syncStatus.kind === 'syncing' ? '동기화 중...' : '지금 동기화'}
                 </button>
               </div>
@@ -424,6 +441,7 @@ export function AccountSheet({
                     onOpenTutorial()
                   }}
                 >
+                  <BookOpen size={16} strokeWidth={1.75} aria-hidden="true" />
                   튜토리얼 다시보기
                 </button>
                 <button
@@ -434,6 +452,7 @@ export function AccountSheet({
                     setPwError(null)
                   }}
                 >
+                  <KeyRound size={16} strokeWidth={1.75} aria-hidden="true" />
                   {pwOpen ? '비밀번호 변경 닫기' : '비밀번호 변경'}
                 </button>
                 <button
@@ -442,6 +461,7 @@ export function AccountSheet({
                   disabled={loggingOut}
                   onClick={handleLogout}
                 >
+                  <LogOut size={16} strokeWidth={1.75} aria-hidden="true" />
                   {loggingOut ? '로그아웃 중...' : '로그아웃'}
                 </button>
               </div>
@@ -514,6 +534,7 @@ export function AccountSheet({
                     disabled={!inviteCode}
                     onClick={() => handleCopyCode(inviteCode)}
                   >
+                    <Copy size={14} strokeWidth={1.75} aria-hidden="true" />
                     복사
                   </button>
                   <button
@@ -522,6 +543,7 @@ export function AccountSheet({
                     disabled={rotatingCode}
                     onClick={handleRotateRandom}
                   >
+                    <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
                     {rotatingCode ? '변경 중...' : '랜덤 재발급'}
                   </button>
                 </div>
@@ -533,7 +555,8 @@ export function AccountSheet({
                   className="sel-input auth-input auth-code-input"
                   value={customCode}
                   onChange={(e) => setCustomCode(e.target.value.toUpperCase())}
-                  placeholder="직접 지정 (영문 대문자·숫자 4~32자)"
+                  placeholder="직접 코드 입력 (4~32자)"
+                  aria-label="커스텀 그룹 초대코드 입력"
                   autoCapitalize="characters"
                   autoCorrect="off"
                   spellCheck={false}
@@ -554,6 +577,7 @@ export function AccountSheet({
                   disabled={adminLoading}
                   onClick={() => void loadAdminData()}
                 >
+                  <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
                   {adminLoading ? '새로고침...' : '새로고침'}
                 </button>
               </div>
@@ -618,6 +642,7 @@ export function AccountSheet({
                               value={resetPasswordVal}
                               onChange={(e) => setResetPasswordVal(e.target.value)}
                               placeholder="새 비밀번호 (4자 이상)"
+                              aria-label={`${u.displayName} 새 비밀번호 입력`}
                               disabled={isBusy}
                             />
                             <button

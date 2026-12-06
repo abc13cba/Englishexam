@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Eye, EyeOff, X } from 'lucide-react'
 import { ApiClientError, type AuthUser } from '../lib/apiClient'
 import { authStore, type AuthState } from '../lib/authStore'
 
@@ -68,9 +69,19 @@ export function AuthScreen({
   const [username, setUsername] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [inviteCode, setInviteCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const boxRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null
+    boxRef.current?.focus()
+    return () => {
+      prev?.focus()
+    }
+  }, [])
 
   useEffect(() => {
     if (auth.hasAdmin === false && !userToggledTab) {
@@ -159,7 +170,12 @@ export function AuthScreen({
       aria-label="계정 로그인 및 회원가입"
       onClick={onClose ? onClose : undefined}
     >
-      <div className="modal-box auth-shell" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={boxRef}
+        tabIndex={-1}
+        className="modal-box auth-shell"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-head">
           <div>
             <span className="label">read:on 클라우드 동기화</span>
@@ -167,7 +183,7 @@ export function AuthScreen({
           </div>
           {onClose && (
             <button type="button" className="sel-close" aria-label="닫기" onClick={onClose}>
-              ✕
+              <X size={18} strokeWidth={1.75} aria-hidden="true" />
             </button>
           )}
         </div>
@@ -244,17 +260,33 @@ export function AuthScreen({
               <label className="label" htmlFor="auth-password">
                 비밀번호 / PIN (4자 이상)
               </label>
-              <input
-                id="auth-password"
-                type="password"
-                className="sel-input auth-input"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="4자 이상 입력"
-                autoComplete={tab === 'login' ? 'current-password' : 'new-password'}
-                disabled={submitting}
-                required
-              />
+              <div className="auth-pw-wrap">
+                <input
+                  id="auth-password"
+                  type={showPassword ? 'text' : 'password'}
+                  className="sel-input auth-input"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="4자 이상 입력"
+                  autoComplete={tab === 'login' ? 'current-password' : 'new-password'}
+                  disabled={submitting}
+                  required
+                />
+                <button
+                  type="button"
+                  className="auth-pw-toggle"
+                  aria-label={showPassword ? '비밀번호 숨기기' : '비밀번호 보기'}
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  disabled={submitting}
+                >
+                  {showPassword ? (
+                    <EyeOff size={18} strokeWidth={1.75} aria-hidden="true" />
+                  ) : (
+                    <Eye size={18} strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             </div>
 
             {tab === 'register' && !isFirstAdminSetup && (

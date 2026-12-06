@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { RotateCcw, Trash2, X } from 'lucide-react'
 import { levelTestBank, type LevelTestQuestion } from '../content/generated/index'
 import {
   DAILY_NEW_CAP,
@@ -75,6 +76,15 @@ export default function VocabManagerModal({
   onDeleteCustomForever,
 }: Props) {
   const [tab, setTab] = useState<ModalTab>(initialTab)
+  const boxRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null
+    boxRef.current?.focus()
+    return () => {
+      prev?.focus()
+    }
+  }, [])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -171,7 +181,7 @@ export default function VocabManagerModal({
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="체화 어휘 관리" onClick={onClose}>
-      <div className="modal-box" onClick={(e) => e.stopPropagation()}>
+      <div ref={boxRef} tabIndex={-1} className="modal-box" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div>
             <span className="label">
@@ -180,11 +190,11 @@ export default function VocabManagerModal({
             <h3>{passageTitle}</h3>
           </div>
           <button type="button" className="sel-close" aria-label="닫기" onClick={onClose}>
-            ✕
+            <X size={18} strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
 
-        <div className="modal-tabs" role="tablist">
+        <div className="modal-tabs" role="tablist" aria-label="어휘 관리 탭">
           <button
             type="button"
             role="tab"
@@ -231,6 +241,7 @@ export default function VocabManagerModal({
                   <button
                     key={g}
                     type="button"
+                    aria-pressed={userGrade === g}
                     className={`gpill num ${userGrade === g ? 'on' : ''}`}
                     onClick={() => onChangeGrade(g)}
                   >
@@ -270,6 +281,7 @@ export default function VocabManagerModal({
                         className="mitem-btn danger"
                         onClick={() => onTrashCard(card.cardId)}
                       >
+                        <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
                         삭제
                       </button>
                     </div>
@@ -286,6 +298,7 @@ export default function VocabManagerModal({
               <span className="label">삭제한 어휘는 FSRS 기록과 함께 보관됩니다 (수동 복구 가능)</span>
               {trashedCards.length > 0 && (
                 <button type="button" className="mitem-btn" onClick={onRestoreAll}>
+                  <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
                   전체 복구
                 </button>
               )}
@@ -311,6 +324,7 @@ export default function VocabManagerModal({
                         className="mitem-btn primary"
                         onClick={() => onRestoreCard(card.cardId)}
                       >
+                        <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
                         복구
                       </button>
                       {card.custom && (
@@ -319,6 +333,7 @@ export default function VocabManagerModal({
                           className="mitem-btn danger"
                           onClick={() => onDeleteCustomForever(card.cardId)}
                         >
+                          <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
                           영구삭제
                         </button>
                       )}
@@ -358,11 +373,17 @@ export default function VocabManagerModal({
               <div className="ltest-done">
                 <span className="label">진단 완료</span>
                 <div className="ltest-grade num">{recommendedGrade}등급</div>
-                <p className="grade-note">
-                  • <strong>지문 체화</strong>: 1~{recommendedGrade}등급 표현 집중 체화
-                  <br />• <strong>어휘 변형</strong>: 1~{Math.max(4, recommendedGrade)}등급 + 반복 핵심 키워드 전체 반영
-                  <br />• 등급을 낮출 경우 기존 복습 우선 + 신규 하루 {DAILY_NEW_CAP}개 점진 유입
-                </p>
+                <ul className="tut-list ltest-done-list">
+                  <li>
+                    <strong>지문 체화</strong>: 1~{recommendedGrade}등급 표현 집중 체화
+                  </li>
+                  <li>
+                    <strong>어휘 변형</strong>: 1~{Math.max(4, recommendedGrade)}등급 + 반복 핵심 키워드 전체 반영
+                  </li>
+                  <li>
+                    등급을 낮출 경우 기존 복습 우선 + 신규 하루 {DAILY_NEW_CAP}개 점진 유입
+                  </li>
+                </ul>
                 <div className="next-row">
                   <button
                     type="button"

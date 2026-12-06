@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { ArrowRight, Check, HelpCircle, Square, Volume2, X } from 'lucide-react'
 import AccountSheet from './components/AccountSheet'
 import AuthScreen from './components/AuthScreen'
 import ToastContainer, { type ToastItem, type ToastKind } from './components/Toast'
@@ -363,7 +364,7 @@ function renderPhraseParts(sentence: string, phrase: string, mode: 'plain' | 'ma
     <>
       {before}
       {mode === 'hide' ? (
-        <span className="blank">{phrase}</span>
+        <span className="blank cloze-mask">{phrase}</span>
       ) : mode === 'mark' ? (
         <span className="m">{phrase}</span>
       ) : (
@@ -469,10 +470,11 @@ export default function App() {
   )
   const [showNumbers, setShowNumbers] = useState<boolean>(() => initialPrefs.showNumbers ?? true)
 
-  // Audio playback
+  // Audio playback & active sentence scroll container
   const [audioPlaying, setAudioPlaying] = useState(false)
   const [audioSentenceIndex, setAudioSentenceIndex] = useState(-1)
   const audioActiveRef = useRef(false)
+  const sheetRef = useRef<HTMLDivElement | null>(null)
 
   // Vocab grade (1~5등급) + Modal state (어휘 목록 / 휴지통 / 수준 테스트)
   const [userGrade, setUserGrade] = useState<VocabGrade>(() => readUserGrade(ownerId))
@@ -528,6 +530,11 @@ export default function App() {
   const [practiceTab, setPracticeTab] = useState<PracticeTab>('arr')
   const [practiceFilter, setPracticeFilter] = useState<PracticeFilter>('all')
   const [arrQ, setArrQ] = useState<ArrQuestion>(() => buildArrQuestion(sourceSections, arrangeProgress))
+  const [arrSlotsExpanded, setArrSlotsExpanded] = useState(false)
+
+  useEffect(() => {
+    setArrSlotsExpanded(false)
+  }, [arrQ.section.sectionId])
   const [ttlQ, setTtlQ] = useState<TtlQuestion>(() =>
     buildTtlQuestion(source, sourcePassages, titleLang, titleProgress[titleLang], seenTitleIds),
   )
@@ -1046,6 +1053,27 @@ export default function App() {
       ? currentRecallCards[recallCursor % currentRecallCards.length]
       : null
 
+  const activeSentenceIdx = recallMode
+    ? (activeRecallCard?.sentenceIndex ?? -1)
+    : audioPlaying
+      ? audioSentenceIndex
+      : -1
+
+  useEffect(() => {
+    if (page !== 'passage' || activeSentenceIdx < 0) return
+    const target = sheetRef.current?.querySelector<HTMLElement>(
+      `[data-active-sidx="${activeSentenceIdx}"]`,
+    )
+    if (!target) return
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    target.scrollIntoView({
+      behavior: reduced ? 'auto' : 'smooth',
+      block: 'center',
+    })
+  }, [page, activeSentenceIdx, currentPassage.id, grouping, layout])
+
   const rateRecall = useCallback(
     (rating: RatingLabel) => {
       if (!activeRecallCard) return
@@ -1395,7 +1423,7 @@ export default function App() {
             title="튜토리얼 보기"
             onClick={() => setTutorialOpen(true)}
           >
-            ?
+            <HelpCircle size={16} strokeWidth={1.8} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -1457,7 +1485,7 @@ export default function App() {
                 </div>
                 <div className="read-foot">
                   <button className="cta" onClick={() => openPassageById(lastOpenedPassage)}>
-                    지문 열기 →
+                    지문 열기 <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
                   </button>
                   <span className="label num">
                     해석 {lastStat.meaningMastered}/{lastStat.meaningTotal} · 빈칸 {lastStat.clozeMastered}/{lastStat.clozeTotal}
@@ -1597,7 +1625,7 @@ export default function App() {
             </div>
 
             {grouping === 'paired' ? (
-              <div className={`sheet ${layout} paired ${showNumbers ? '' : 'hideN'}`}>
+              <div ref={sheetRef} className={`sheet ${layout} paired ${showNumbers ? '' : 'hideN'}`}>
                 {currentPassage.sentences.map((sentence, idx) => {
                   const isRecallSentence = activeRecallCard?.sentenceIndex === idx
                   const isPlayingSentence = audioSentenceIndex === idx
@@ -1609,7 +1637,7 @@ export default function App() {
                         ? 'show'
                         : 'hide'
                   return (
-                    <div key={idx}>
+                    <Fragment key={idx}>
                       {sentence.subheading && (
                         <div className="subhead-row">
                           <strong>{sentence.subheading}</strong>
@@ -1617,9 +1645,11 @@ export default function App() {
                         </div>
                       )}
                       <div
+                        data-active-sidx={idx}
                         className={`pair-row ${isRecallSentence ? 'cur' : ''} ${isPlayingSentence ? 'play' : ''}`}
                       >
                         <div
+                          lang="en"
                           className={`pair-cell en ${audioPlaying ? 'clickable' : ''}`}
                           onClick={() => {
                             if (audioPlaying) speakFrom(currentPassage, idx)
@@ -1628,29 +1658,32 @@ export default function App() {
                           <span className="s" data-sidx={idx}>
                             <span className="n num">{idx + 1}</span>
                             {renderPhraseParts(sentence.en, activeRecallCard?.phrase ?? '', mode)}
-                            {isRecallSentence && revealed && activeRecallCard.meaning && (
-                              <span className="mtag reveal">{activeRecallCard.meaning}</span>
+                            {isRecallSentence && activeRecallCard.meaning && (
+                              <span
+                                className={`mtag ${revealed ? 'reveal' : 'is-hidden'}`}
+                                aria-hidden={!revealed}
+                              >
+                                {activeRecallCard.meaning}
+                              </span>
                             )}
                           </span>
                         </div>
                         <div className="pair-cell ko">
                           <span className="s">
                             <span className="n num">{idx + 1}</span>
-                            {isRecallSentence && !revealed ? (
-                              <span className="blank">{sentence.ko}</span>
-                            ) : (
-                              <span className={isRecallSentence ? 'reveal' : ''}>{sentence.ko}</span>
-                            )}
+                            <span className={isRecallSentence ? (revealed ? 'reveal' : 'blank') : ''}>
+                              {sentence.ko}
+                            </span>
                           </span>
                         </div>
                       </div>
-                    </div>
+                    </Fragment>
                   )
                 })}
               </div>
             ) : (
-              <div className={`sheet ${layout} ${showNumbers ? '' : 'hideN'}`}>
-                <div className="col en">
+              <div ref={sheetRef} className={`sheet ${layout} ${showNumbers ? '' : 'hideN'}`}>
+                <div className="col en" lang="en">
                   <div className="prose">
                     {currentPassage.sentences.map((sentence, idx) => {
                       const isRecallSentence = activeRecallCard?.sentenceIndex === idx
@@ -1663,10 +1696,11 @@ export default function App() {
                             ? 'show'
                             : 'hide'
                       return (
-                        <span key={idx}>
+                        <Fragment key={idx}>
                           {sentence.subheading && <span className="subhead-inline">{sentence.subheading}</span>}
                           <span
                             data-sidx={idx}
+                            data-active-sidx={idx}
                             className={`s ${isRecallSentence ? 'cur' : ''} ${isPlayingSentence ? 'play' : ''} ${audioPlaying ? 'clickable' : ''}`}
                             onClick={() => {
                               if (audioPlaying) speakFrom(currentPassage, idx)
@@ -1674,11 +1708,16 @@ export default function App() {
                           >
                             <span className="n num">{idx + 1}</span>
                             {renderPhraseParts(sentence.en, activeRecallCard?.phrase ?? '', mode)}
-                            {isRecallSentence && revealed && activeRecallCard.meaning && (
-                              <span className="mtag reveal">{activeRecallCard.meaning}</span>
+                            {isRecallSentence && activeRecallCard.meaning && (
+                              <span
+                                className={`mtag ${revealed ? 'reveal' : 'is-hidden'}`}
+                                aria-hidden={!revealed}
+                              >
+                                {activeRecallCard.meaning}
+                              </span>
                             )}
                           </span>{' '}
-                        </span>
+                        </Fragment>
                       )
                     })}
                   </div>
@@ -1690,7 +1729,7 @@ export default function App() {
                       const isRecallSentence = activeRecallCard?.sentenceIndex === idx
                       const isPlayingSentence = audioSentenceIndex === idx
                       return (
-                        <span key={idx}>
+                        <Fragment key={idx}>
                           {sentence.subheading && (
                             <span className="subhead-inline">
                               {sentence.subheadingKo ?? sentence.subheading}
@@ -1700,13 +1739,11 @@ export default function App() {
                             className={`s ${isRecallSentence ? 'cur' : ''} ${isPlayingSentence ? 'play' : ''}`}
                           >
                             <span className="n num">{idx + 1}</span>
-                            {isRecallSentence && !revealed ? (
-                              <span className="blank">{sentence.ko}</span>
-                            ) : (
-                              <span className={isRecallSentence ? 'reveal' : ''}>{sentence.ko}</span>
-                            )}
+                            <span className={isRecallSentence ? (revealed ? 'reveal' : 'blank') : ''}>
+                              {sentence.ko}
+                            </span>
                           </span>{' '}
-                        </span>
+                        </Fragment>
                       )
                     })}
                   </div>
@@ -1790,6 +1827,12 @@ export default function App() {
                 const done = arrQ.picked.length === arrQ.answers.length
                 const ok = done && arrQ.picked.every((g, i) => g === i)
                 const correctCount = done ? arrQ.picked.filter((g, i) => g === i).length : 0
+                const useCompactTray = !done && arrQ.answers.length > 6
+                const hiddenPlacedCount =
+                  useCompactTray && !arrSlotsExpanded && arrQ.picked.length > 3
+                    ? arrQ.picked.length - 3
+                    : 0
+                const visibleStartIdx = hiddenPlacedCount
                 return (
                   <>
                     <div className="qmeta">
@@ -1798,33 +1841,101 @@ export default function App() {
                         {arrQ.section.label} · {arrQ.picked.length}/{arrQ.answers.length}문장 · 복습 {arrangeDueCount}/{sourceSections.length}
                       </span>
                     </div>
-                    {arrQ.answers.map((_, slotIdx) => {
-                      const pickedIdx = arrQ.picked[slotIdx]
-                      if (pickedIdx === undefined) {
-                        return (
-                          <div key={slotIdx} className="slot">
-                            <span className="num">{slotIdx + 1}</span>
+                    {useCompactTray ? (
+                      <>
+                        <div className="arr-tray-bar">
+                          <span className="label num">
+                            배치 {arrQ.picked.length}/{arrQ.answers.length}
+                          </span>
+                          <div className="arr-tray-actions">
+                            {arrQ.picked.length > 3 && (
+                              <button
+                                type="button"
+                                className="mitem-btn"
+                                onClick={() => setArrSlotsExpanded((prev) => !prev)}
+                              >
+                                {arrSlotsExpanded ? '최근 3개만' : '전체 보기'}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="mitem-btn"
+                              disabled={arrQ.picked.length === 0}
+                              onClick={() =>
+                                setArrQ((prev) => ({
+                                  ...prev,
+                                  picked: prev.picked.slice(0, -1),
+                                }))
+                              }
+                            >
+                              마지막 취소
+                            </button>
                           </div>
+                        </div>
+                        {hiddenPlacedCount > 0 && (
+                          <button
+                            type="button"
+                            className="arr-collapsed-pill num"
+                            onClick={() => setArrSlotsExpanded(true)}
+                          >
+                            이전 {hiddenPlacedCount}문장 배치됨 · 펼쳐서 확인
+                          </button>
+                        )}
+                        {arrQ.picked.slice(visibleStartIdx).map((pickedIdx, offset) => {
+                          const slotIdx = visibleStartIdx + offset
+                          return (
+                            <button
+                              key={slotIdx}
+                              type="button"
+                              className="slot fill"
+                              onClick={() =>
+                                setArrQ((prev) => ({
+                                  ...prev,
+                                  picked: prev.picked.filter((_, idx) => idx !== slotIdx),
+                                }))
+                              }
+                            >
+                              <b className="num">{slotIdx + 1}</b>
+                              <span>{arrQ.answers[pickedIdx]}</span>
+                            </button>
+                          )
+                        })}
+                        <div className="slot slot-next">
+                          <b className="num">{arrQ.picked.length + 1}</b>
+                          <span>
+                            다음 문장을 아래에서 선택하세요 (남은 {arrQ.answers.length - arrQ.picked.length}문장)
+                          </span>
+                        </div>
+                      </>
+                    ) : (
+                      arrQ.answers.map((_, slotIdx) => {
+                        const pickedIdx = arrQ.picked[slotIdx]
+                        if (pickedIdx === undefined) {
+                          return (
+                            <div key={slotIdx} className="slot">
+                              <span className="num">{slotIdx + 1}</span>
+                            </div>
+                          )
+                        }
+                        const slotState = done ? (pickedIdx === slotIdx ? 'ok' : 'no') : ''
+                        return (
+                          <button
+                            key={slotIdx}
+                            className={`slot fill ${slotState}`}
+                            disabled={done}
+                            onClick={() =>
+                              setArrQ((prev) => ({
+                                ...prev,
+                                picked: prev.picked.filter((_, idx) => idx !== slotIdx),
+                              }))
+                            }
+                          >
+                            <b className="num">{slotIdx + 1}</b>
+                            <span>{arrQ.answers[pickedIdx]}</span>
+                          </button>
                         )
-                      }
-                      const slotState = done ? (pickedIdx === slotIdx ? 'ok' : 'no') : ''
-                      return (
-                        <button
-                          key={slotIdx}
-                          className={`slot fill ${slotState}`}
-                          disabled={done}
-                          onClick={() =>
-                            setArrQ((prev) => ({
-                              ...prev,
-                              picked: prev.picked.filter((_, idx) => idx !== slotIdx),
-                            }))
-                          }
-                        >
-                          <b className="num">{slotIdx + 1}</b>
-                          <span>{arrQ.answers[pickedIdx]}</span>
-                        </button>
-                      )
-                    })}
+                      })
+                    )}
                     <div className="opt-list">
                       {arrQ.pool.map((item, idx) => (
                         <button
@@ -1856,7 +1967,10 @@ export default function App() {
                           {!ok && (
                             <button
                               className="next ghost"
-                              onClick={() => setArrQ((prev) => ({ ...prev, picked: [] }))}
+                              onClick={() => {
+                                setArrSlotsExpanded(false)
+                                setArrQ((prev) => ({ ...prev, picked: [] }))
+                              }}
                             >
                               다시 풀기
                             </button>
@@ -2073,8 +2187,8 @@ export default function App() {
                         <div className="result">
                           {isExact
                             ? wrongSlots.length === 0
-                              ? '정답! 이번 지문은 모두 맞는 유의어였어요'
-                              : `완벽해요! 틀린 표현 ${wrongSlots.length}개를 모두 찾았어요`
+                              ? '정답입니다. 이번 지문은 모두 맞는 유의어였어요'
+                              : `틀린 표현 ${wrongSlots.length}개를 모두 찾았어요`
                             : `틀린 표현 ${wrongSlots.length}개 중 ${caughtCount}개 찾음${falsePosCount > 0 ? ` · 유의어 ${falsePosCount}개 오선택` : ''}`}
                         </div>
 
@@ -2088,11 +2202,19 @@ export default function App() {
                                 <span className={`vbadge ${slot.kind}`}>{TRANSFORM_LABEL[slot.kind]}</span>
                                 <span className="vpair">
                                   <span className="vshown">{slot.displayPhrase}</span>
-                                  <span className="varrow">→</span>
+                                  <span className="varrow">
+                                    <ArrowRight size={13} strokeWidth={1.75} aria-hidden="true" />
+                                  </span>
                                   <strong>{slot.originalPhrase}</strong>
                                   <span className="vmean">{slot.meaning}</span>
                                 </span>
-                                <span className="vmark">{itemOk ? '✓' : '✕'}</span>
+                                <span className="vmark">
+                                  {itemOk ? (
+                                    <Check size={15} strokeWidth={2.2} aria-hidden="true" />
+                                  ) : (
+                                    <X size={15} strokeWidth={2.2} aria-hidden="true" />
+                                  )}
+                                </span>
                               </div>
                             )
                           })}
@@ -2183,7 +2305,7 @@ export default function App() {
               + {(recallMode ? recallStyle : pendingTarget) === 'meaning' ? '해석' : '빈칸'} 추가
             </button>
             <button type="button" className="sel-close" aria-label="취소" onClick={clearSelection}>
-              ✕
+              <X size={15} strokeWidth={2} aria-hidden="true" />
             </button>
           </form>
         </div>
@@ -2258,7 +2380,7 @@ export default function App() {
                 끝내기
               </button>
               <button className="only-m" aria-label="체화 끝내기" onClick={toggleRecall}>
-                ✕
+                <X size={16} strokeWidth={2} aria-hidden="true" />
               </button>
             </div>
           ) : (
@@ -2298,7 +2420,15 @@ export default function App() {
               </button>
               <span className="sep" />
               <button className={audioPlaying ? 'on' : ''} onClick={toggleAudio}>
-                {audioPlaying ? '■ 정지' : '▶ 음성'}
+                {audioPlaying ? (
+                  <>
+                    <Square size={12} fill="currentColor" aria-hidden="true" /> 정지
+                  </>
+                ) : (
+                  <>
+                    <Volume2 size={15} strokeWidth={1.8} aria-hidden="true" /> 음성
+                  </>
+                )}
               </button>
               <button className="go" onClick={toggleRecall} disabled={currentRecallCards.length === 0}>
                 체화

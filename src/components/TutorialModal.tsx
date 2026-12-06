@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 
 export const CURRENT_TUTORIAL_VERSION = 1
 
@@ -69,9 +70,18 @@ const STEPS: TutorialStep[] = [
 
 export function TutorialModal({ onComplete, onSkip }: TutorialModalProps) {
   const [stepIndex, setStepIndex] = useState(0)
+  const boxRef = useRef<HTMLDivElement | null>(null)
   const step = STEPS[stepIndex]
   const isFirst = stepIndex === 0
   const isLast = stepIndex === STEPS.length - 1
+
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null
+    boxRef.current?.focus()
+    return () => {
+      prev?.focus()
+    }
+  }, [])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -92,14 +102,19 @@ export function TutorialModal({ onComplete, onSkip }: TutorialModalProps) {
       aria-label="read:on 사용 가이드"
       onClick={onSkip}
     >
-      <div className="modal-box tut-box" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={boxRef}
+        tabIndex={-1}
+        className="modal-box tut-box"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-head">
           <div>
-            <span className="gbadge num">{step.badge}</span>
+            <span className="tut-step-meta num">{step.badge}</span>
             <h3>{step.title}</h3>
           </div>
           <button type="button" className="sel-close" aria-label="튜토리얼 닫기" onClick={onSkip}>
-            ✕
+            <X size={18} strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
 
@@ -112,7 +127,9 @@ export function TutorialModal({ onComplete, onSkip }: TutorialModalProps) {
               ))}
             </ul>
           </div>
+        </div>
 
+        <div className="modal-foot">
           <div className="tut-steps" role="tablist" aria-label="튜토리얼 단계">
             {STEPS.map((s, idx) => (
               <button
@@ -138,12 +155,14 @@ export function TutorialModal({ onComplete, onSkip }: TutorialModalProps) {
                   className="next ghost"
                   onClick={() => setStepIndex((prev) => Math.max(0, prev - 1))}
                 >
+                  <ChevronLeft size={16} strokeWidth={1.8} aria-hidden="true" />
                   이전
                 </button>
               )}
               {isLast ? (
                 <button type="button" className="next vsubmit" onClick={onComplete}>
                   시작하기
+                  <ChevronRight size={16} strokeWidth={1.8} aria-hidden="true" />
                 </button>
               ) : (
                 <button
@@ -152,6 +171,7 @@ export function TutorialModal({ onComplete, onSkip }: TutorialModalProps) {
                   onClick={() => setStepIndex((prev) => Math.min(STEPS.length - 1, prev + 1))}
                 >
                   다음
+                  <ChevronRight size={16} strokeWidth={1.8} aria-hidden="true" />
                 </button>
               )}
             </div>
