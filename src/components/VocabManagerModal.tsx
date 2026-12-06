@@ -235,7 +235,7 @@ export default function VocabManagerModal({
               <div className="grade-bar-top">
                 <span className="label">내 어휘 등급 (1~{userGrade}등급 체화)</span>
                 <span className="label num">
-                  오늘 신규 유입 {Math.min(dailyNewUsed, DAILY_NEW_CAP)} / {DAILY_NEW_CAP}
+                  오늘 새 표현 {Math.min(dailyNewUsed, DAILY_NEW_CAP)} / {DAILY_NEW_CAP}
                 </span>
               </div>
               <div className="grade-pills">
@@ -265,7 +265,7 @@ export default function VocabManagerModal({
               <div className="mlist">
                 {activeCards.map((card) => {
                   const state = progress?.cards[card.cardId]
-                  const statusLabel = !state ? '신규' : isCardDue(state) ? '복습' : '완료'
+                  const statusLabel = !state ? '새 표현' : isCardDue(state) ? '복습 차례' : '나중에'
                   const statusCls = !state ? 'new' : isCardDue(state) ? 'due' : 'done'
                   return (
                     <div key={card.cardId} className="mitem">

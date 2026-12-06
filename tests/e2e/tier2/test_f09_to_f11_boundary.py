@@ -262,7 +262,10 @@ class TestT2F09TutorialBoundary(E2ETestCase):
         dlg = _wait_for_tutorial_dialog(page)
         dlg.get_by_role('tab', name=re.compile(r'^2단계')).click()
         self.assertIn('복습 간격이 자동으로', dlg.inner_text())
+        self.assertIn('같은 표현이 다시 나와요', dlg.inner_text())
         self.assertEqual(dlg.get_by_role('img').count(), 2)
+        dlg.get_by_role('tab', name=re.compile(r'^3단계')).click()
+        self.assertIn('같은 지문이 돌아와도', dlg.inner_text())
         dlg.get_by_role('button', name='튜토리얼 닫기', exact=True).click()
 
         _open_nav_tab(page, '지문')
@@ -277,7 +280,7 @@ class TestT2F09TutorialBoundary(E2ETestCase):
         summary = help_box.get_by_text('체화 사용법', exact=True)
         summary.press('Space')
         self.assertIsNotNone(help_box.get_attribute('open'))
-        self.assertIn('복습할 때가 된 표현을 먼저', help_box.inner_text())
+        self.assertIn('왜 같은 표현이 또 나오나요?', help_box.inner_text())
         self.assertTrue(dock.get_by_role('button', name='정답 보기', exact=True).is_visible())
 
         _open_nav_tab(page, '유형연습')
@@ -289,6 +292,53 @@ class TestT2F09TutorialBoundary(E2ETestCase):
         self.assertIsNone(help_box.get_attribute('open'))
         help_box.get_by_text('어휘 변형 사용법', exact=True).click()
         self.assertIn('모두 맞음으로 채점', help_box.inner_text())
+
+    def test_t2_f09_07_repeat_reasons_match_learning_and_practice(self) -> None:
+        """The reason follows rated items back into the queue and distinguishes manual retries."""
+        page = self.new_page(viewport=VIEWPORT_MOBILE_360)
+        page.clock.install()
+        enter_app_as_guest(page, self.base_url)
+        _open_nav_tab(page, '지문')
+        dock = page.locator('.dock')
+        dock.get_by_role('button', name='체화', exact=True).click()
+        recall_note = page.locator('.recall-review-note')
+        self.assertIn('새 표현', recall_note.inner_text())
+        dock.get_by_role('button', name='정답 보기', exact=True).click()
+        dock.get_by_role('button', name=re.compile(r'^다시')).click()
+        page.clock.fast_forward('30:00')
+        dock.get_by_role('button', name='체화 끝내기', exact=True).click()
+        dock.get_by_role('button', name='체화', exact=True).click()
+        self.assertIn('복습 차례', recall_note.inner_text())
+
+        _open_nav_tab(page, '유형연습')
+        types = page.get_by_role('tablist', name='유형 선택')
+        note = page.locator('.practice-review-note')
+        self.assertIn('새 지문', note.inner_text())
+        scope = page.get_by_role('tablist', name='모의고사 지문 선택')
+        scope.get_by_role('tab', name='20번', exact=True).click()
+        self.assertIn('선택한 범위', note.inner_text())
+        for option in page.locator('.arr-pool .opt').all():
+            option.click()
+        page.get_by_role('button', name='채점하기', exact=True).click()
+        self.assertIn('선택한 범위', note.inner_text())
+        page.clock.fast_forward('30:00')
+        scope.get_by_role('tab', name='전체', exact=True).click()
+        self.assertIn('복습 차례', note.inner_text())
+        self.assertIn('20번', page.locator('#practice-question').inner_text())
+
+        types.get_by_role('button', name='제목·주장', exact=True).click()
+        self.assertIn('새 지문', note.inner_text())
+        page.locator('#practice-choices .opt').first.click()
+        page.clock.fast_forward('30:00')
+        types.get_by_role('button', name='제목·주장', exact=True).click()
+        self.assertIn('복습 차례', note.inner_text())
+
+        types.get_by_role('button', name='어휘 변형', exact=True).click()
+        self.assertIn('새 지문', note.inner_text())
+        page.get_by_role('button', name='모두 맞음으로 채점', exact=True).click()
+        page.get_by_role('button', name='같은 지문 새 변형', exact=True).click()
+        self.assertIn('새 변형', note.inner_text())
+        assert_no_horizontal_overflow(page)
 
 
 # ---------------------------------------------------------------------------

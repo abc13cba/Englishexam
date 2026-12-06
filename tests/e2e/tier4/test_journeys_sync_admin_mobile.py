@@ -430,8 +430,8 @@ class TestTier4JourneysSyncAdminMobile(E2ETestCase):
         dlg.get_by_role("button", name="5등급").first.click()
         page.wait_for_timeout(200)
         g5_text = dlg.inner_text()
-        cap_match = re.search(r"오늘\s*신규\s*유입\s*(\d+)\s*/\s*15", g5_text)
-        self.assertIsNotNone(cap_match, f"Expected '오늘 신규 유입 X / 15' indicator at 5등급: {g5_text[:300]}")
+        cap_match = re.search(r"오늘\s*새\s*표현\s*(\d+)\s*/\s*15", g5_text)
+        self.assertIsNotNone(cap_match, f"Expected '오늘 새 표현 X / 15' indicator at 5등급: {g5_text[:300]}")
         assert cap_match is not None
         self.assertLessEqual(int(cap_match.group(1)), 15, "Daily new inflow must cap at 15/day.")
 

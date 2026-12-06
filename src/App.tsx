@@ -66,7 +66,7 @@ import {
   type RecallStyle,
   type TitleLang,
 } from './lib/fsrsPipelines'
-import type { AnkiProgress, RatingLabel } from './lib/fsrsScheduler'
+import type { AnkiProgress, RatingLabel, SerializedFsrsCard } from './lib/fsrsScheduler'
 import { createSyncEngine } from './lib/syncEngine'
 import { usePassageAudio, type PassageAudio } from './lib/usePassageAudio'
 import type { Passage, SourceType, VocabGrade } from './types'
@@ -76,6 +76,8 @@ type SheetLayout = 'lr' | 'tb'
 type SheetGrouping = 'paired' | 'separate'
 type PracticeTab = 'arr' | 'ttl' | 'voc'
 type PracticeFilter = 'all' | number
+type ReviewTiming = 'new' | 'due' | 'early'
+type PracticeReason = ReviewTiming | 'fixed' | 'retry' | 'variant'
 const PASSAGE_AUDIO: Partial<Record<string, PassageAudio>> = passageAudio
 
 type PendingSelection = {
@@ -84,6 +86,7 @@ type PendingSelection = {
 }
 
 type ArrQuestion = {
+  reason: PracticeReason
   sectionIndex: number
   section: PracticeSection
   answers: string[]
@@ -101,6 +104,7 @@ type TtlOption = {
 }
 
 type TtlQuestion = {
+  reason: ReviewTiming
   questionId: string | null
   passageIndex: number
   style: TitleStyle
@@ -120,6 +124,7 @@ type VocSlot = {
 }
 
 type VocQuestion = {
+  reason: PracticeReason
   sectionIndex: number
   section: PracticeSection
   slots: VocSlot[]
@@ -192,18 +197,38 @@ function shuffle<T>(list: readonly T[]): T[] {
   return copy
 }
 
+function getReviewTiming(card?: SerializedFsrsCard): ReviewTiming {
+  if (!card) return 'new'
+  return isCardDue(card) ? 'due' : 'early'
+}
+
+const RECALL_NOTES: Record<ReviewTiming, string> = {
+  new: '새 표현 · 평가하면 다음 복습 간격이 정해져요.',
+  due: '복습 차례 · 전에 본 표현을 다시 떠올려 보세요.',
+  early: '미리 연습 · 다시 볼 때가 되기 전에 풀고 있어요.',
+}
+
+const PRACTICE_NOTES: Record<PracticeReason, string> = {
+  new: '새 지문 · 채점 결과로 다음 복습 간격을 정해요.',
+  due: '복습 차례 · 전에 풀었던 지문이에요.',
+  early: '미리 연습 · 다시 볼 때가 되기 전에 풀고 있어요.',
+  fixed: '선택한 범위 · 이 지문으로 계속 연습해요.',
+  retry: '다시 풀기 · 같은 문제를 처음부터 풀어요.',
+  variant: '새 변형 · 같은 지문에서 바뀐 표현을 다시 골랐어요.',
+}
+
 function buildArrQuestion(
   sections: PracticeSection[],
   progress: AnkiProgress,
   options?: { fixedSectionIndex?: number; excludeSectionIndex?: number },
 ): ArrQuestion {
-  const sectionIndex =
-    options?.fixedSectionIndex !== undefined && sections[options.fixedSectionIndex]
-      ? options.fixedSectionIndex
-      : pickNextVocabSectionIndex(sections, progress, options?.excludeSectionIndex)
+  const fixed = options?.fixedSectionIndex
+  const isFixed = fixed !== undefined && Boolean(sections[fixed])
+  const sectionIndex = isFixed ? fixed : pickNextVocabSectionIndex(sections, progress, options?.excludeSectionIndex)
   const section = sections[sectionIndex] ?? sections[0]
   const answers = section.sentences.map((s) => s.en)
   return {
+    reason: isFixed ? 'fixed' : getReviewTiming(progress.cards[section.sectionId]),
     sectionIndex,
     section,
     answers,
@@ -223,6 +248,7 @@ function buildTtlQuestion(
 ): TtlQuestion {
   const passageIndex = pickNextTitleIndex(lang, passages, progress, options?.excludePassageIndex)
   const target = passages[passageIndex] ?? passages[0]
+  const reason = getReviewTiming(progress.cards[target.id])
   const bank: TitleQuestion[] = source === '교과서' ? titleBankTextbook : titleBankMock
   const candidates = bank.filter((q) => q.passageId === target.id && q.lang === lang)
 
@@ -245,6 +271,7 @@ function buildTtlQuestion(
       })),
     )
     return {
+      reason,
       questionId: chosen.id,
       passageIndex,
       style: chosen.style,
@@ -254,6 +281,7 @@ function buildTtlQuestion(
   }
 
   return {
+    reason,
     questionId: null,
     passageIndex,
     style: 'title',
@@ -299,13 +327,13 @@ function buildVocQuestion(
   sections: PracticeSection[],
   progress: AnkiProgress,
   userGrade: VocabGrade,
-  options?: { fixedSectionIndex?: number; excludeSectionIndex?: number },
+  options?: { fixedSectionIndex?: number; excludeSectionIndex?: number; regenerate?: boolean },
 ): VocQuestion {
-  const sectionIndex =
-    options?.fixedSectionIndex !== undefined && sections[options.fixedSectionIndex]
-      ? options.fixedSectionIndex
-      : pickNextVocabSectionIndex(sections, progress, options?.excludeSectionIndex)
+  const fixed = options?.fixedSectionIndex
+  const isFixed = fixed !== undefined && Boolean(sections[fixed])
+  const sectionIndex = isFixed ? fixed : pickNextVocabSectionIndex(sections, progress, options?.excludeSectionIndex)
   const section = sections[sectionIndex] ?? sections[0]
+  const reason = options?.regenerate ? 'variant' : isFixed ? 'fixed' : getReviewTiming(progress.cards[section.sectionId])
 
   // Union rule: grade <= max(4, userGrade) OR isKeyword === true. Pick 1 per sentence.
   const rawSlots: {
@@ -355,6 +383,7 @@ function buildVocQuestion(
   })
 
   return {
+    reason,
     sectionIndex,
     section,
     slots,
@@ -1175,6 +1204,9 @@ export default function App() {
     recallMode && currentRecallCards.length > 0
       ? currentRecallCards[recallCursor % currentRecallCards.length]
       : null
+  const recallTiming = activeRecallCard
+    ? getReviewTiming(recallProgress[recallStyle][currentPassage.id]?.cards[activeRecallCard.cardId])
+    : null
 
   const activeSentenceIdx = recallMode
     ? (activeRecallCard?.sentenceIndex ?? -1)
@@ -1634,11 +1666,13 @@ export default function App() {
             <section className="home-head" aria-labelledby="home-review-heading">
               <div>
                 <h1 id="home-review-heading">
-                  오늘 복습할 표현 <em className="num">{stats.totalDue}</em>개
+                  오늘 공부할 표현 <em className="num">{stats.totalDue}</em>개
                 </h1>
                 {reviewTarget ? (
-                  <p className="sub">{reviewTarget.passage.source} {passageNo(reviewTarget.passage)} · {reviewTarget.style === 'meaning' ? '해석' : '빈칸'}부터</p>
-                ) : <p className="sub">지금 복습할 표현을 모두 공부했어요.</p>}
+                  <p className="sub">
+                    {reviewTarget.isNew ? '새 표현' : '복습 차례'} · {reviewTarget.passage.source} {passageNo(reviewTarget.passage)} {reviewTarget.style === 'meaning' ? '해석' : '빈칸'}부터
+                  </p>
+                ) : <p className="sub">오늘 분량을 마쳤어요. 지문을 골라 더 연습할 수 있어요.</p>}
               </div>
               <div className="home-actions">
                 {reviewTarget && (
@@ -2053,8 +2087,9 @@ export default function App() {
                     <div className="qmeta practice-anchor" id="practice-question" tabIndex={-1}>
                       <h2>문장을 순서대로 놓으세요</h2>
                       <span className="label num">
-                        {arrQ.section.label} · 복습할 지문 {arrangeDueCount}개
+                        {arrQ.section.label}{practiceFilter === 'all' && ` · 풀 차례 ${arrangeDueCount}지문`}
                       </span>
+                      <p className="practice-review-note">{PRACTICE_NOTES[arrQ.reason]}</p>
                       {done ? (
                         <span className="label num">{arrQ.picked.length}/{arrQ.answers.length}문장 배치</span>
                       ) : (
@@ -2161,7 +2196,7 @@ export default function App() {
                               className="next ghost"
                               onClick={() => {
                                 setArrSlotsExpanded(false)
-                                setArrQ((prev) => ({ ...prev, picked: [], graded: false }))
+                                setArrQ((prev) => ({ ...prev, reason: 'retry', picked: [], graded: false }))
                                 returnToQuestion()
                               }}
                             >
@@ -2243,9 +2278,10 @@ export default function App() {
                           </button>
                         </span>
                         <span className="label num">
-                          {passageNo(targetPassage)} · 복습 {titleDueCount}/{sourcePassages.length}지문 남음
+                          {passageNo(targetPassage)} · 풀 차례 {titleDueCount}지문
                         </span>
                       </div>
+                      <p className="practice-review-note">{PRACTICE_NOTES[ttlQ.reason]}</p>
                     </div>
                     <p className="qexcerpt" lang="en">
                       {targetPassage.sentences.map((s, idx) => (
@@ -2354,8 +2390,9 @@ export default function App() {
                     <div className="qmeta practice-anchor" id="practice-question" tabIndex={-1}>
                       <h2>문맥상 틀린 표현을 모두 고르세요</h2>
                       <span className="label num">
-                        {section.label} · 복습할 지문 {vocabDueCount}개
+                        {section.label}{practiceFilter === 'all' && ` · 풀 차례 ${vocabDueCount}지문`}
                       </span>
+                      <p className="practice-review-note">{PRACTICE_NOTES[vocQ.reason]}</p>
                     </div>
 
                     <p className="qexcerpt vpassage" lang="en">
@@ -2459,6 +2496,7 @@ export default function App() {
                               setVocQ(
                                 buildVocQuestion(sourceSections, vocabProgress, userGrade, {
                                   fixedSectionIndex: vocQ.sectionIndex,
+                                  regenerate: true,
                                 }),
                               )
                               returnToQuestion()
@@ -2545,7 +2583,10 @@ export default function App() {
       )}
 
       {page === 'passage' && (
-        <div className="dockwrap" ref={dockRef}>
+        <div className={recallMode ? 'dockwrap recall-dockwrap' : 'dockwrap'} ref={dockRef}>
+          {recallTiming && !pendingSelection && (
+            <p className="recall-review-note" role="status">{RECALL_NOTES[recallTiming]}</p>
+          )}
           {recallMode ? (
             <div className="dock">
               <span className="dock-seg only-d" role="tablist" aria-label="체화 모드">
@@ -2575,7 +2616,7 @@ export default function App() {
                   {recallStyle === 'meaning' ? '해석' : '빈칸'}
                 </button>
               )}
-              <span className={`msg num ${revealed ? 'only-d' : ''}`}>
+              <span className={`msg num ${revealed ? 'only-d' : ''}`} title="현재 표현의 목록 위치">
                 {currentRecallCards.length > 0 ? `${(recallCursor % currentRecallCards.length) + 1} / ${currentRecallCards.length}` : '0 / 0'}
               </span>
               <span className={`sep ${revealed ? 'only-d' : ''}`} />

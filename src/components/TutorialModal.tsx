@@ -6,7 +6,7 @@ import practiceImage from '../assets/tutorial/practice.png'
 import readingImage from '../assets/tutorial/reading.png'
 import recallImage from '../assets/tutorial/recall.png'
 import recallRatingImage from '../assets/tutorial/recall-rating.png'
-import { RECALL_OVERVIEW } from './ScreenHelp'
+import { PRACTICE_OVERVIEW, RECALL_OVERVIEW } from './ScreenHelp'
 
 export const CURRENT_TUTORIAL_VERSION = 1
 
@@ -60,7 +60,8 @@ const STEPS: TutorialStep[] = [
     },
   },
   {
-    title: '유형연습 시작하기',
+    title: '유형연습으로 지문 다시 풀기',
+    overview: PRACTICE_OVERVIEW,
     image: practiceImage,
     height: 385,
     annotations: [

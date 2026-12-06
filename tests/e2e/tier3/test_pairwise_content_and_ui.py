@@ -435,10 +435,10 @@ console.log('__READON_E2E_JSON__:' + JSON.stringify({ count: levelTestBank.lengt
         modal_text_g5 = dlg.inner_text()
         self.assertRegex(
             modal_text_g5,
-            r"오늘\s*신규\s*유입\s*\d+\s*/\s*15",
-            f"Expected daily new cap indicator ('오늘 신규 유입 X / 15') in VocabManagerModal: {modal_text_g5[:300]}",
+            r"오늘\s*새\s*표현\s*\d+\s*/\s*15",
+            f"Expected daily new cap indicator ('오늘 새 표현 X / 15') in VocabManagerModal: {modal_text_g5[:300]}",
         )
-        m = re.search(r"오늘\s*신규\s*유입\s*(\d+)\s*/\s*15", modal_text_g5)
+        m = re.search(r"오늘\s*새\s*표현\s*(\d+)\s*/\s*15", modal_text_g5)
         self.assertIsNotNone(m)
         self.assertLessEqual(int(m.group(1)), 15, "Daily new inflow must never exceed DAILY_NEW_CAP = 15.")
 
