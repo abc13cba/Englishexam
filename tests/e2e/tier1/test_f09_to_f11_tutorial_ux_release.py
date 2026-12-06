@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import json
 import re
+import tempfile
 import time
+from pathlib import Path
 
 from playwright.sync_api import Locator, Page
 
@@ -471,20 +473,20 @@ class TestTier1F11ReleaseReadiness(E2ETestCase):
 
     def test_t1_f11_02_npm_run_build_produces_clean_dist_bundle(self) -> None:
         """T1-F11-02: npm run build exits 0 and emits dist/index.html + JS and CSS assets."""
-        res = self.node_runner().run_cmd(["npm", "run", "build"], timeout=180.0)
-        self.assertEqual(
-            res.returncode,
-            0,
-            f"npm run build failed (rc={res.returncode}).\n--- stdout ---\n{res.stdout[-1500:]}\n--- stderr ---\n{res.stderr[-1500:]}",
-        )
-        dist_dir = REPO_ROOT / "dist"
-        self.assertTrue((dist_dir / "index.html").is_file(), "dist/index.html missing after npm run build.")
-        assets_dir = dist_dir / "assets"
-        self.assertTrue(assets_dir.is_dir(), "dist/assets/ directory missing after npm run build.")
-        js_files = list(assets_dir.glob("*.js"))
-        css_files = list(assets_dir.glob("*.css"))
-        self.assertGreater(len(js_files), 0, "Expected at least 1 compiled JS bundle in dist/assets/.")
-        self.assertGreater(len(css_files), 0, "Expected at least 1 compiled CSS bundle in dist/assets/.")
+        # Keep the running Wrangler server's original asset directory intact.
+        with tempfile.TemporaryDirectory(prefix="readon-release-check-") as output_dir:
+            res = self.node_runner().run_cmd(
+                ["npm", "run", "build", "--", "--outDir", output_dir], timeout=180.0
+            )
+            self.assertEqual(
+                res.returncode,
+                0,
+                f"npm run build failed (rc={res.returncode}).\n--- stdout ---\n{res.stdout[-1500:]}\n--- stderr ---\n{res.stderr[-1500:]}",
+            )
+            dist_dir = Path(output_dir)
+            self.assertTrue((dist_dir / "index.html").is_file(), "index.html missing after npm run build.")
+            self.assertTrue(list((dist_dir / "assets").glob("*.js")), "Compiled JS bundle is missing.")
+            self.assertTrue(list((dist_dir / "assets").glob("*.css")), "Compiled CSS bundle is missing.")
 
     def test_t1_f11_03_spa_fallback_and_worker_api_routing(self) -> None:
         """T1-F11-03: GET / -> 200 HTML, GET /nonexistent-spa-route -> 200 HTML, GET /api/unknown -> 404 JSON."""

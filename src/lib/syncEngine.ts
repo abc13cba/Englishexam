@@ -492,6 +492,10 @@ export function createSyncEngine(deps: SyncEngineDeps = {}): SyncEngine {
     owner: string,
     opts?: { keepalive?: boolean },
   ): Promise<SyncSnapshot | null> {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setStatus({ kind: 'offline', pending: true, lastError: null })
+      return null
+    }
     setStatus({ kind: 'syncing', lastError: null })
     const outgoing = readLocalSnapshot(owner, storage)
 
