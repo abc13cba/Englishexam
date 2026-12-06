@@ -87,6 +87,7 @@ body {
 }
 
 .logo {
+  min-height: 44px;
   font-weight: 800;
   font-size: 20px;
   letter-spacing: -0.03em;
@@ -114,6 +115,8 @@ body {
 }
 
 .nav button {
+  min-width: 44px;
+  min-height: 44px;
   padding: 8px 16px;
   border-radius: 999px;
   font-weight: 600;
@@ -665,6 +668,8 @@ h2 {
 }
 
 .dock button {
+  min-width: 44px;
+  min-height: 44px;
   padding: 10px 16px;
   border-radius: 999px;
   font-weight: 600;
@@ -1456,8 +1461,8 @@ h2 {
 }
 
 .modal-head .sel-close {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   display: inline-flex;
   align-items: center;
@@ -1491,7 +1496,7 @@ h2 {
 
 .modal-tabs button {
   flex: 1;
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 10px;
   border-radius: 999px;
   font-size: 13.5px;
@@ -1512,6 +1517,10 @@ h2 {
   flex: 1;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+}
+
+.modal-box .next {
+  min-height: 44px;
 }
 
 .modal-foot {
@@ -1552,7 +1561,7 @@ h2 {
 
 .gpill {
   min-width: 0;
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 4px;
   border-radius: 999px;
   background: var(--paper);
@@ -1659,7 +1668,8 @@ h2 {
 
 .mitem-btn {
   flex: none;
-  min-height: 36px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 7px 12px;
   border-radius: 999px;
   background: var(--paper);
@@ -1817,8 +1827,6 @@ h2 {
   }
 
   .dock button {
-    min-height: 40px;
-    min-width: 40px;
     padding: 8px 10px;
     font-size: 12.5px;
     flex: none;
@@ -1947,8 +1955,8 @@ h2 {
 }
 
 .top-icon-btn {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   border-radius: 999px;
   background: var(--surface);
   color: var(--ink2);
@@ -1966,7 +1974,8 @@ h2 {
 }
 
 .top-acct-btn {
-  height: 34px;
+  min-width: 44px;
+  height: 44px;
   padding: 0 12px;
   border-radius: 999px;
   background: var(--paper);
@@ -2186,8 +2195,8 @@ h2 {
 }
 
 .toast-close {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   margin: -8px -6px -8px 0;
   border-radius: 999px;
   background: transparent;
@@ -2564,7 +2573,7 @@ h2 {
 }
 
 .tut-dot {
-  min-width: 32px;
+  min-width: 44px;
   min-height: 44px;
   background: transparent;
   padding: 0;
@@ -2617,7 +2626,7 @@ h2 {
   gap: 8px;
 }
 
-/* Mobile bottom-sheet modals & expanded close buttons (<= 640px) */
+/* Mobile bottom-sheet modals (<= 640px) */
 @media (max-width: 640px) {
   .modal-backdrop {
     align-items: flex-end;
@@ -2639,23 +2648,13 @@ h2 {
   .modal-foot {
     padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px));
   }
-
-  .modal-head .sel-close {
-    width: 44px;
-    height: 44px;
-  }
-
-  .toast-close {
-    width: 44px;
-    height: 44px;
-  }
 }
 
 /* Narrow mobile (<= 420px, including 360px viewport — zero horizontal overflow) */
 @media (max-width: 420px) {
   .top {
-    padding: 10px 12px;
-    gap: 6px;
+    padding: 10px 8px;
+    gap: 4px;
   }
 
   .logo {
@@ -2673,41 +2672,23 @@ h2 {
   }
 
   .nav button {
-    padding: 7px 8px;
-    min-height: 36px;
+    padding: 7px 6px;
     font-size: 12.5px;
   }
 
   .top-actions {
-    gap: 5px;
+    gap: 4px;
   }
 
   .top-icon-btn {
-    position: relative;
-    width: 32px;
-    height: 32px;
     font-size: 13px;
   }
 
-  .top-icon-btn::after {
-    content: "";
-    position: absolute;
-    inset: -6px;
-  }
-
   .top-acct-btn {
-    position: relative;
-    height: 32px;
     padding: 0 8px;
     gap: 5px;
     font-size: 12px;
-    max-width: 72px;
-  }
-
-  .top-acct-btn::after {
-    content: "";
-    position: absolute;
-    inset: -6px;
+    max-width: 64px;
   }
 
   .main {
