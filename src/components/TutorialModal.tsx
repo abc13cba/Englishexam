@@ -25,39 +25,39 @@ const STEPS: TutorialStep[] = [
   {
     title: '지문 골라 읽기',
     image: readingImage,
-    height: 319,
+    height: 355,
     annotations: [
-      { x: 48.5, y: 5.5, label: '지문 탭 열기' },
-      { x: 19, y: 24, label: '모의고사 또는 교과서' },
-      { x: 51, y: 34, label: '지문 번호 고르기' },
+      { x: 56, y: 5.5, label: '지문 탭 열기' },
+      { x: 20, y: 22, label: '모의고사 또는 교과서' },
+      { x: 15, y: 36.5, label: '지문 번호 고르기' },
     ],
   },
   {
     title: '뜻과 빈칸 복습하기',
     image: recallImage,
-    height: 286,
+    height: 310,
     annotations: [
-      { x: 17, y: 75, label: '체화에서 해석 또는 빈칸' },
-      { x: 49, y: 75, label: '떠올린 뒤 정답 보기' },
+      { x: 27, y: 85, label: '체화에서 해석 또는 빈칸' },
+      { x: 56, y: 85, label: '떠올린 뒤 정답 보기' },
     ],
   },
   {
     title: '유형연습 시작하기',
     image: practiceImage,
-    height: 267,
+    height: 326,
     annotations: [
-      { x: 64, y: 6, label: '유형연습 탭 열기' },
-      { x: 89, y: 26, label: '풀고 싶은 유형 고르기' },
+      { x: 69, y: 5, label: '유형연습 탭 열기' },
+      { x: 31, y: 40.5, label: '풀고 싶은 유형 고르기' },
     ],
   },
   {
     title: '문장 순서 바꾸기',
     image: arrangeImage,
-    height: 305,
+    height: 224,
     showMoveArrow: true,
     annotations: [
-      { x: 92, y: 61, label: '손잡이 길게 누르기' },
-      { x: 92, y: 26, label: '원하는 위치에 놓기' },
+      { x: 90.5, y: 65.8, label: '손잡이 길게 누르기' },
+      { x: 90.5, y: 34.5, label: '원하는 위치에 놓기' },
     ],
   },
   {

@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ArrowRight, Check, HelpCircle, Square, Volume2, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronRight, HelpCircle, Square, Volume2, X } from 'lucide-react'
 import AccountSheet from './components/AccountSheet'
 import ArrangeSlots from './components/ArrangeSlots'
 import AuthScreen from './components/AuthScreen'
@@ -481,6 +481,8 @@ export default function App() {
   const [audioSentenceIndex, setAudioSentenceIndex] = useState(-1)
   const audioActiveRef = useRef(false)
   const sheetRef = useRef<HTMLDivElement | null>(null)
+  const passagePickerRef = useRef<HTMLDivElement>(null)
+  const practicePickerRef = useRef<HTMLDivElement>(null)
 
   // Vocab grade (1~5등급) + Modal state (어휘 목록 / 휴지통 / 수준 테스트)
   const [userGrade, setUserGrade] = useState<VocabGrade>(() => readUserGrade(ownerId))
@@ -849,27 +851,32 @@ export default function App() {
 
   useEffect(() => () => stopAudio(), [stopAudio])
 
+  const changeSource = (nextSource: SourceType) => {
+    const nextPassages = nextSource === '교과서' ? textbookNeungyul2Passages : mock2026SepG2Passages
+    const nextSections = nextPassages.flatMap((p, idx) => getPassageSections(p, idx))
+    setSource(nextSource)
+    setPracticeFilter('all')
+    setArrQ(buildArrQuestion(nextSections, arrangeProgress))
+    setTtlQ(buildTtlQuestion(nextSource, nextPassages, titleLang, titleProgress[titleLang], seenTitleIds))
+    setVocQ(buildVocQuestion(nextSections, vocabProgress, userGrade))
+    return nextPassages
+  }
+
   const switchSource = (nextSource: SourceType) => {
     if (nextSource === source) return
     stopAudio()
     clearSelection()
-    setSource(nextSource)
     setRecallMode(false)
     setRecallCursor(0)
     setRevealed(false)
 
-    const nextPassages = nextSource === '교과서' ? textbookNeungyul2Passages : mock2026SepG2Passages
-    const nextSections = nextPassages.flatMap((p, idx) => getPassageSections(p, idx))
+    const nextPassages = changeSource(nextSource)
     let nextActiveId = activePassageId
     if (!nextPassages.some((p) => p.id === activePassageId)) {
       nextActiveId = nextPassages[0].id
       setActivePassageId(nextActiveId)
     }
     persistUiPrefs({ source: nextSource, lastPassageId: nextActiveId })
-    setPracticeFilter('all')
-    setArrQ(buildArrQuestion(nextSections, arrangeProgress))
-    setTtlQ(buildTtlQuestion(nextSource, nextPassages, titleLang, titleProgress[titleLang], seenTitleIds))
-    setVocQ(buildVocQuestion(nextSections, vocabProgress, userGrade))
   }
 
   const updateUserGrade = (nextGrade: VocabGrade) => {
@@ -987,18 +994,20 @@ export default function App() {
     setTrashByStyle((prev) => ({ ...prev, [recallStyle]: nextMap }))
   }
 
-  const openPassageById = (passage: Passage) => {
+  const openPassageById = (passage: Passage, review?: { style: RecallStyle; cursor: number }) => {
     stopAudio()
     clearSelection()
     if (passage.source !== source) {
-      setSource(passage.source)
+      changeSource(passage.source)
     }
     setActivePassageId(passage.id)
-    persistUiPrefs({ source: passage.source, lastPassageId: passage.id })
+    persistUiPrefs({ source: passage.source, lastPassageId: passage.id, recallStyle: review?.style })
     setPage('passage')
-    setRecallMode(false)
-    setRecallCursor(0)
+    if (review) setRecallStyle(review.style)
+    setRecallMode(Boolean(review))
+    setRecallCursor(review?.cursor ?? 0)
     setRevealed(false)
+    window.scrollTo(0, 0)
   }
 
   const navigate = (nextPage: Page) => {
@@ -1007,6 +1016,7 @@ export default function App() {
     setPage(nextPage)
     setRecallMode(false)
     setRevealed(false)
+    window.scrollTo(0, 0)
   }
 
   const toggleAudio = () => {
@@ -1239,8 +1249,12 @@ export default function App() {
   // Home derived metrics across all passages (respecting userGrade & trash & daily new cap)
   const stats = useMemo(() => {
     let reviewDue = 0
-    let newPool = 0
-    let totalUnits = 0
+    const newPool = { meaning: 0, cloze: 0 }
+    const newRemaining = {
+      meaning: Math.max(0, DAILY_NEW_CAP - (dailyNewByStyle.meaning[today] ?? 0)),
+      cloze: Math.max(0, DAILY_NEW_CAP - (dailyNewByStyle.cloze[today] ?? 0)),
+    }
+    const reviewTargets: { passage: Passage; style: RecallStyle; cursor: number; isNew: boolean }[] = []
     let donePassages = 0
     let inProgressPassages = 0
 
@@ -1286,7 +1300,7 @@ export default function App() {
           if (!isCardDue(card)) meaningMastered += 1
           else reviewDue += 1
         } else {
-          newPool += 1
+          newPool.meaning += 1
         }
       })
 
@@ -1297,11 +1311,22 @@ export default function App() {
           if (!isCardDue(card)) clozeMastered += 1
           else reviewDue += 1
         } else {
-          newPool += 1
+          newPool.cloze += 1
         }
       })
 
-      totalUnits += Math.max(mCards.length, cCards.length)
+      for (const style of ['meaning', 'cloze'] as const) {
+        const cards = style === 'meaning' ? mCards : cCards
+        const progress = style === 'meaning' ? mProg : cProg
+        const cursor = pickNextDueRecallIndex(cards, progress, dailyNewByStyle[style][today] ?? 0)
+        const item = cards[cursor]
+        if (!item) continue
+        const state = progress?.cards[item.cardId]
+        if (state ? isCardDue(state) : newRemaining[style] > 0) {
+          reviewTargets.push({ passage: p, style, cursor, isNew: !state })
+        }
+      }
+
       const totalCards = mCards.length + cCards.length
       const totalMastered = meaningMastered + clozeMastered
       const status: 'done' | 'half' | '' =
@@ -1319,10 +1344,7 @@ export default function App() {
       }
     })
 
-    const remainingNewToday =
-      Math.max(0, DAILY_NEW_CAP - (dailyNewByStyle.meaning[today] ?? 0)) +
-      Math.max(0, DAILY_NEW_CAP - (dailyNewByStyle.cloze[today] ?? 0))
-    const totalDue = reviewDue + Math.min(newPool, remainingNewToday)
+    const totalDue = reviewDue + Math.min(newPool.meaning, newRemaining.meaning) + Math.min(newPool.cloze, newRemaining.cloze)
 
     // 28-day heatmap & streak
     const days: number[] = []
@@ -1342,8 +1364,18 @@ export default function App() {
       else break
     }
 
-    return { totalDue, totalUnits, donePassages, inProgressPassages, perPassageById, days, streak }
+    return { totalDue, donePassages, inProgressPassages, perPassageById, days, streak, reviewTargets }
   }, [allPassages, recallProgress, customFocus, trashByStyle, userGrade, dailyNewByStyle, today, activity])
+
+  const reviewTarget = stats.reviewTargets.find((target) => !target.isNew && target.passage.id === lastOpenedPassage.id)
+    ?? stats.reviewTargets.find((target) => !target.isNew)
+    ?? stats.reviewTargets.find((target) => target.passage.id === lastOpenedPassage.id && target.style === recallStyle)
+    ?? stats.reviewTargets.find((target) => target.passage.id === lastOpenedPassage.id)
+    ?? stats.reviewTargets[0]
+
+  const startHomeReview = () => {
+    if (reviewTarget) openPassageById(reviewTarget.passage, reviewTarget)
+  }
 
   const lastStat = stats.perPassageById[lastOpenedPassage.id] ?? {
     meaningTotal: 0,
@@ -1402,6 +1434,26 @@ export default function App() {
       setTtlQ(buildTtlQuestion(source, sourcePassages, titleLang, titleProgress[titleLang], seenTitleIds))
     }
     if (tab === 'voc') setVocQ(buildVocQuestion(sourceSections, vocabProgress, userGrade, { fixedSectionIndex: fixed }))
+    window.scrollTo(0, 0)
+  }
+
+  useEffect(() => {
+    const picker = page === 'passage' ? passagePickerRef.current : practicePickerRef.current
+    const selected = picker?.querySelector<HTMLElement>('[aria-selected="true"]')
+    if (picker && selected) {
+      picker.scrollLeft += selected.getBoundingClientRect().left - picker.getBoundingClientRect().left
+        + (selected.offsetWidth - picker.clientWidth) / 2
+    }
+  }, [page, source, currentPassage.id, practiceTab, practiceFilter])
+
+  const jumpToPractice = (id: string) => {
+    const target = document.getElementById(id)
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView({ block: 'start' })
+  }
+
+  const returnToQuestion = () => {
+    requestAnimationFrame(() => jumpToPractice('practice-question'))
   }
 
   return (
@@ -1412,13 +1464,13 @@ export default function App() {
           read:on
         </button>
         <nav className="nav" aria-label="주요 메뉴">
-          <button className={page === 'home' ? 'on' : ''} onClick={() => navigate('home')}>
+          <button className={page === 'home' ? 'on' : ''} aria-current={page === 'home' ? 'page' : undefined} onClick={() => navigate('home')}>
             홈
           </button>
-          <button className={page === 'passage' ? 'on' : ''} onClick={() => navigate('passage')}>
+          <button className={page === 'passage' ? 'on' : ''} aria-current={page === 'passage' ? 'page' : undefined} onClick={() => navigate('passage')}>
             지문
           </button>
-          <button className={page === 'practice' ? 'on' : ''} onClick={() => navigate('practice')}>
+          <button className={page === 'practice' ? 'on' : ''} aria-current={page === 'practice' ? 'page' : undefined} onClick={() => navigate('practice')}>
             유형연습
           </button>
         </nav>
@@ -1438,38 +1490,45 @@ export default function App() {
             aria-label={auth.mode === 'authenticated' ? '계정 및 동기화 설정' : '로그인 또는 계정 설정'}
             onClick={() => (auth.mode === 'authenticated' ? setAccountOpen(true) : setAuthScreenOpen(true))}
           >
-            <span
-              className={`sync-dot ${auth.mode === 'authenticated' ? syncStatus.kind : 'idle'}`}
-              aria-hidden="true"
-            />
-            <span className="top-acct-label">
-              {auth.mode === 'authenticated' && auth.user ? auth.user.displayName : '로그인'}
-            </span>
+            {auth.mode === 'authenticated' ? (
+              <>
+                <span className={`sync-dot ${syncStatus.kind}`} aria-hidden="true" />
+                <span className="top-acct-label only-d">{auth.user?.displayName ?? '계정'}</span>
+                <span className="only-m">계정</span>
+              </>
+            ) : '로그인'}
           </button>
         </div>
       </header>
 
-      <main className="main" inert={auth.mode === 'loading' || showAuthScreen}>
+      <main className={`main main-${page}`} inert={auth.mode === 'loading' || showAuthScreen}>
         {page === 'home' && (
           <>
-            <div className="home-head">
+            <section className="home-head" aria-labelledby="home-review-heading">
               <div>
-                <h1>
+                <h1 id="home-review-heading">
                   오늘 복습할 표현 <em className="num">{stats.totalDue}</em>개
                 </h1>
-                <p className="sub">
-                  모의고사 21지문 · 교과서 2·4과 · 현재 {userGrade}등급 기준 ({stats.totalUnits}개 표현)
-                </p>
+                {reviewTarget ? (
+                  <p className="sub">{reviewTarget.passage.source} {passageNo(reviewTarget.passage)} · {reviewTarget.style === 'meaning' ? '해석' : '빈칸'}부터</p>
+                ) : <p className="sub">지금 복습할 표현을 모두 공부했어요.</p>}
               </div>
-              <button type="button" className="grade-cta" onClick={() => setModalTab('test')}>
-                <span className="num">{userGrade}등급</span> · 어휘 수준 테스트
-              </button>
-            </div>
+              <div className="home-actions">
+                {reviewTarget && (
+                  <button type="button" className="cta home-review" onClick={startHomeReview}>
+                    복습 시작 <ArrowRight size={17} aria-hidden="true" />
+                  </button>
+                )}
+                <button type="button" className="grade-cta" onClick={() => setModalTab('test')}>
+                  어휘 수준 <span className="num">{userGrade}등급</span>
+                </button>
+              </div>
+            </section>
 
             <div className="bento">
               <section className="tile t-read">
                 <span className="label">
-                  이어 읽기 · {lastOpenedPassage.source} {passageNo(lastOpenedPassage)}
+                  {lastOpenedPassage.source} {passageNo(lastOpenedPassage)}
                 </span>
                 <h2>{lastOpenedPassage.title}</h2>
                 <span className="t-read-topic">{lastOpenedPassage.topic}</span>
@@ -1479,7 +1538,7 @@ export default function App() {
                 </div>
                 <div className="read-foot">
                   <button className="cta" onClick={() => openPassageById(lastOpenedPassage)}>
-                    지문 열기 <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
+                    이어 읽기 <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
                   </button>
                   <span className="label num">
                     해석 {lastStat.meaningMastered}/{lastStat.meaningTotal} · 빈칸 {lastStat.clozeMastered}/{lastStat.clozeTotal}
@@ -1492,15 +1551,18 @@ export default function App() {
                 <div>
                   <button className="row" onClick={() => startPractice('arr')}>
                     <span>무작위 배열</span>
-                    <span>지문·소제목별 문장 순서 맞추기</span>
+                    <span>문장 순서 맞추기</span>
+                    <ChevronRight size={17} aria-hidden="true" />
                   </button>
                   <button className="row" onClick={() => startPractice('ttl')}>
                     <span>제목·주장</span>
                     <span>글의 제목이나 주장 고르기</span>
+                    <ChevronRight size={17} aria-hidden="true" />
                   </button>
                   <button className="row" onClick={() => startPractice('voc')}>
                     <span>어휘 변형</span>
                     <span>문맥에 어울리지 않는 표현 찾기</span>
+                    <ChevronRight size={17} aria-hidden="true" />
                   </button>
                 </div>
               </section>
@@ -1561,7 +1623,7 @@ export default function App() {
 
         {page === 'passage' && (
           <>
-            <div className="src-row">
+            <div className={`src-row${source === '교과서' ? ' is-textbook' : ''}`}>
               <span className="tabs src-tabs" role="tablist" aria-label="출처 선택">
                 <button
                   role="tab"
@@ -1581,7 +1643,7 @@ export default function App() {
                 </button>
               </span>
 
-              <div className="pick" role="tablist" aria-label="지문 선택">
+              <div className="pick" ref={passagePickerRef} role="tablist" aria-label="지문 선택">
                 {sourcePassages.map((p) => (
                   <button
                     key={p.id}
@@ -1769,14 +1831,14 @@ export default function App() {
                 </button>
               </span>
 
-              <div className="tabs" role="tablist" aria-label="유형 선택">
-                <button className={practiceTab === 'arr' ? 'on' : ''} onClick={() => startPractice('arr')}>
+              <div className="tabs practice-types" role="tablist" aria-label="유형 선택">
+                <button className={practiceTab === 'arr' ? 'on' : ''} aria-current={practiceTab === 'arr' ? 'true' : undefined} onClick={() => startPractice('arr')}>
                   무작위 배열
                 </button>
-                <button className={practiceTab === 'ttl' ? 'on' : ''} onClick={() => startPractice('ttl')}>
+                <button className={practiceTab === 'ttl' ? 'on' : ''} aria-current={practiceTab === 'ttl' ? 'true' : undefined} onClick={() => startPractice('ttl')}>
                   제목·주장
                 </button>
-                <button className={practiceTab === 'voc' ? 'on' : ''} onClick={() => startPractice('voc')}>
+                <button className={practiceTab === 'voc' ? 'on' : ''} aria-current={practiceTab === 'voc' ? 'true' : undefined} onClick={() => startPractice('voc')}>
                   어휘 변형
                 </button>
               </div>
@@ -1785,6 +1847,7 @@ export default function App() {
             {practiceTab !== 'ttl' && (
               <div
                 className="pick sec-pick"
+                ref={practicePickerRef}
                 role="tablist"
                 aria-label={source === '교과서' ? '교과서 소제목 선택' : '모의고사 지문 선택'}
               >
@@ -1816,7 +1879,7 @@ export default function App() {
               </div>
             )}
 
-            <div className="card">
+            <div className="card practice-card">
               {practiceTab === 'arr' && (() => {
                 const done = arrQ.graded
                 const allPlaced = arrQ.picked.length === arrQ.answers.length
@@ -1830,20 +1893,27 @@ export default function App() {
                 const visibleStartIdx = hiddenPlacedCount
                 return (
                   <>
-                    <div className="qmeta">
+                    <div className="qmeta practice-anchor" id="practice-question" tabIndex={-1}>
                       <h2>문장을 순서대로 놓으세요</h2>
                       <span className="label num">
-                        {arrQ.section.label} · {arrQ.picked.length}/{arrQ.answers.length}문장 · 복습 {arrangeDueCount}/{sourceSections.length}
+                        {arrQ.section.label} · 복습할 지문 {arrangeDueCount}개
                       </span>
                     </div>
-                    {useCompactTray && (
+                    {done && (
+                      <div className="result practice-anchor" id="practice-result" tabIndex={-1}>
+                        {ok
+                          ? `전체 ${arrQ.answers.length}문장 모두 맞아요`
+                          : `${arrQ.answers.length}문장 중 ${correctCount}문장의 위치를 맞혔어요. 아래에서 순서를 확인해 보세요.`}
+                      </div>
+                    )}
+                    {!done && (
                       <>
                         <div className="arr-tray-bar">
-                          <span className="label num">
-                            배치 {arrQ.picked.length}/{arrQ.answers.length}
+                          <span className="label num" aria-live="polite">
+                            {arrQ.picked.length}/{arrQ.answers.length}문장 배치
                           </span>
                           <div className="arr-tray-actions">
-                            {arrQ.picked.length > 3 && (
+                            {useCompactTray && arrQ.picked.length > 3 && (
                               <button
                                 type="button"
                                 className="mitem-btn"
@@ -1902,30 +1972,14 @@ export default function App() {
                         })
                       }
                     />
-                    {useCompactTray && !allPlaced && (
+                    {!done && !allPlaced && (
                       <div className="slot slot-next">
                         <b className="num">{arrQ.picked.length + 1}</b>
-                        <span>다음 문장을 아래에서 선택하세요</span>
+                        <span>아래에서 {arrQ.picked.length ? '다음' : '첫'} 문장을 고르세요</span>
                       </div>
                     )}
-                    {!useCompactTray && arrQ.answers.slice(arrQ.picked.length).map((_, offset) => (
-                      <div key={offset} className="slot">
-                        <span className="num">{arrQ.picked.length + offset + 1}</span>
-                      </div>
-                    ))}
-                    {allPlaced && !done && (
-                      <button
-                        type="button"
-                        className="next vsubmit"
-                        onClick={() => {
-                          setArrQ({ ...arrQ, graded: true })
-                          recordArrangeResult(arrQ.section.sectionId, arrQ.picked.every((g, i) => g === i))
-                        }}
-                      >
-                        채점하기
-                      </button>
-                    )}
-                    <div className="opt-list">
+                    <div className={`opt-list arr-pool practice-anchor${done ? ' is-graded' : ''}`} id="practice-choices" tabIndex={-1}>
+                      {!done && !allPlaced && <h3 className="practice-section-heading">고를 문장</h3>}
                       {arrQ.pool.map((item, idx) => (
                         <button
                           key={item.index}
@@ -1944,11 +1998,6 @@ export default function App() {
                     </div>
                     {done && (
                       <>
-                        <div className="result">
-                          {ok
-                            ? `전체 ${arrQ.answers.length}문장 모두 맞아요`
-                            : `${correctCount} / ${arrQ.answers.length}문장 맞았어요. 틀린 순서를 다시 확인해 보세요`}
-                        </div>
                         <div className="next-row">
                           {!ok && (
                             <button
@@ -1956,6 +2005,7 @@ export default function App() {
                               onClick={() => {
                                 setArrSlotsExpanded(false)
                                 setArrQ((prev) => ({ ...prev, picked: [], graded: false }))
+                                returnToQuestion()
                               }}
                             >
                               다시 풀기
@@ -1963,7 +2013,7 @@ export default function App() {
                           )}
                           <button
                             className="next"
-                            onClick={() =>
+                            onClick={() => {
                               setArrQ(
                                 buildArrQuestion(
                                   sourceSections,
@@ -1973,12 +2023,33 @@ export default function App() {
                                     : { excludeSectionIndex: arrQ.sectionIndex },
                                 ),
                               )
-                            }
+                              returnToQuestion()
+                            }}
                           >
                             {typeof practiceFilter === 'number' ? '다시 섞어 풀기' : '다음 문제'}
                           </button>
                         </div>
                       </>
+                    )}
+                    {!done && (
+                      <div className="practice-actions">
+                        <button type="button" className="practice-shortcut" onClick={() => jumpToPractice('practice-question')}>
+                          <ArrowUp size={16} aria-hidden="true" /> 배치 순서
+                        </button>
+                        {allPlaced ? (
+                          <button type="button" className="next vsubmit" onClick={() => {
+                            setArrQ({ ...arrQ, graded: true })
+                            recordArrangeResult(arrQ.section.sectionId, arrQ.picked.every((g, i) => g === i))
+                            requestAnimationFrame(() => jumpToPractice('practice-result'))
+                          }}>
+                            채점하기
+                          </button>
+                        ) : (
+                          <button type="button" className="practice-shortcut" onClick={() => jumpToPractice('practice-choices')}>
+                            남은 문장 <ArrowDown size={16} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
                     )}
                   </>
                 )
@@ -1988,7 +2059,7 @@ export default function App() {
                 const targetPassage = sourcePassages[ttlQ.passageIndex] ?? sourcePassages[0]
                 return (
                   <>
-                    <div className="qmeta">
+                    <div className="qmeta practice-anchor" id="practice-question" tabIndex={-1}>
                       <h2>
                         <span className="label question-type">제목·주장</span>
                         {TITLE_PROMPT_BY_STYLE[ttlQ.style]}
@@ -1997,27 +2068,29 @@ export default function App() {
                         <span className="subtabs" role="tablist" aria-label="제목·주장 언어">
                           <button
                             role="tab"
+                            aria-label="영어 제목·주장"
                             aria-selected={titleLang === 'en'}
                             className={titleLang === 'en' ? 'on' : ''}
                             onClick={() => updateTitleLang('en')}
                           >
-                            영어 제목·주장
+                            영어
                           </button>
                           <button
                             role="tab"
+                            aria-label="한글 제목·주장"
                             aria-selected={titleLang === 'ko'}
                             className={titleLang === 'ko' ? 'on' : ''}
                             onClick={() => updateTitleLang('ko')}
                           >
-                            한글 제목·주장
+                            한국어
                           </button>
                         </span>
                         <span className="label num">
-                          {passageNo(targetPassage)} · 복습 {titleDueCount}/{sourcePassages.length}
+                          {passageNo(targetPassage)} · 복습할 지문 {titleDueCount}개
                         </span>
                       </div>
                     </div>
-                    <p className="qexcerpt">
+                    <p className="qexcerpt" lang="en">
                       {targetPassage.sentences.map((s, idx) => (
                         <span key={idx}>
                           {s.subheading && <span className="subhead-inline">{s.subheading}</span>}
@@ -2025,7 +2098,8 @@ export default function App() {
                         </span>
                       ))}
                     </p>
-                    <div className="ttl-opts">
+                    <div className="ttl-opts practice-anchor" id="practice-choices" tabIndex={-1}>
+                      <h3 className="practice-section-heading">선택지</h3>
                       {ttlQ.options.map((opt, idx) => {
                         const cls =
                           ttlQ.picked === null
@@ -2039,6 +2113,7 @@ export default function App() {
                           <button
                             key={opt.key}
                             className={`opt ${cls}`}
+                            lang={titleLang}
                             onClick={() => answerTitleQuestion(opt)}
                           >
                             <b className="num">{idx + 1}</b>
@@ -2076,19 +2151,28 @@ export default function App() {
                         </div>
                         <button
                           className="next"
-                          onClick={() =>
+                          onClick={() => {
                             setTtlQ(
                               buildTtlQuestion(source, sourcePassages, titleLang, titleProgress[titleLang], seenTitleIds, {
                                 excludePassageIndex: ttlQ.passageIndex,
                                 excludeQuestionId: ttlQ.questionId,
                               }),
                             )
-                          }
+                            returnToQuestion()
+                          }}
                         >
                           다음 문제
                         </button>
                       </>
                     )}
+                    <div className="practice-actions">
+                      <button type="button" className="practice-shortcut" onClick={() => jumpToPractice('practice-question')}>
+                        <ArrowUp size={16} aria-hidden="true" /> 지문으로
+                      </button>
+                      <button type="button" className="practice-shortcut" onClick={() => jumpToPractice('practice-choices')}>
+                        선택지로 <ArrowDown size={16} aria-hidden="true" />
+                      </button>
+                    </div>
                   </>
                 )
               })()}
@@ -2110,14 +2194,14 @@ export default function App() {
 
                 return (
                   <>
-                    <div className="qmeta">
+                    <div className="qmeta practice-anchor" id="practice-question" tabIndex={-1}>
                       <h2>문맥상 틀린 표현을 모두 고르세요</h2>
                       <span className="label num">
-                        {section.label} · 복습 {vocabDueCount}/{sourceSections.length}
+                        {section.label} · 복습할 지문 {vocabDueCount}개
                       </span>
                     </div>
 
-                    <p className="qexcerpt vpassage">
+                    <p className="qexcerpt vpassage" lang="en">
                       {section.sentences.map((sentence, localIdx) => {
                         const hit = slotByLocalSentence.get(localIdx)
                         if (!hit) {
@@ -2163,17 +2247,20 @@ export default function App() {
                     </p>
 
                     {!vocQ.submitted ? (
-                      <div className="vact">
-                        <span className="label num">
-                          변형 {vocQ.slots.length}개 중 {vocQ.selected.length}개 선택
+                      <div className="practice-actions vact">
+                        <span className="label num" aria-live="polite">
+                          {vocQ.selected.length}개 선택
                         </span>
-                        <button type="button" className="next vsubmit" onClick={submitVocQuestion}>
-                          {vocQ.selected.length === 0 ? '모두 맞음으로 채점' : `선택한 ${vocQ.selected.length}개 채점`}
+                        <button type="button" className="next vsubmit" onClick={() => {
+                          submitVocQuestion()
+                          requestAnimationFrame(() => jumpToPractice('practice-result'))
+                        }}>
+                          {vocQ.selected.length === 0 ? '모두 맞음으로 채점' : '선택한 표현 채점'}
                         </button>
                       </div>
                     ) : (
                       <>
-                        <div className="result">
+                        <div className="result practice-anchor" id="practice-result" tabIndex={-1}>
                           {isExact
                             ? wrongSlots.length === 0
                               ? '정답입니다. 이번 지문은 모두 맞는 유의어였어요'
@@ -2211,13 +2298,14 @@ export default function App() {
                           <button
                             type="button"
                             className="next ghost"
-                            onClick={() =>
+                            onClick={() => {
                               setVocQ(
                                 buildVocQuestion(sourceSections, vocabProgress, userGrade, {
                                   fixedSectionIndex: vocQ.sectionIndex,
                                 }),
                               )
-                            }
+                              returnToQuestion()
+                            }}
                           >
                             같은 {source === '교과서' ? '소제목' : '지문'} 새 변형
                           </button>
@@ -2225,13 +2313,14 @@ export default function App() {
                             <button
                               type="button"
                               className="next"
-                              onClick={() =>
+                              onClick={() => {
                                 setVocQ(
                                   buildVocQuestion(sourceSections, vocabProgress, userGrade, {
                                     excludeSectionIndex: vocQ.sectionIndex,
                                   }),
                                 )
-                              }
+                                returnToQuestion()
+                              }}
                             >
                               다음 {source === '교과서' ? '소제목' : '지문'}
                             </button>
@@ -2383,6 +2472,7 @@ export default function App() {
               <button
                 className="on only-m"
                 aria-label="방향 전환"
+                title={layout === 'lr' ? '현재 좌우 보기 · 상하 보기로 전환' : '현재 상하 보기 · 좌우 보기로 전환'}
                 onClick={() => updateLayout(layout === 'lr' ? 'tb' : 'lr')}
               >
                 {layout === 'lr' ? '좌우' : '상하'}
@@ -2398,11 +2488,12 @@ export default function App() {
               <button
                 className="on only-m"
                 aria-label="보기 방식 전환"
+                title={grouping === 'paired' ? '현재 문장별 · 지문 전체로 전환' : '현재 지문 전체 · 문장별로 전환'}
                 onClick={() => updateGrouping(grouping === 'paired' ? 'separate' : 'paired')}
               >
-                {grouping === 'paired' ? '한개씩' : '한번에'}
+                {grouping === 'paired' ? '문장별' : '전체'}
               </button>
-              <button className={showNumbers ? 'on' : ''} onClick={toggleShowNumbers}>
+              <button className={showNumbers ? 'on' : ''} aria-pressed={showNumbers} onClick={toggleShowNumbers}>
                 번호
               </button>
               <span className="sep" />
