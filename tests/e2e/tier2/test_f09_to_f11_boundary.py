@@ -33,7 +33,7 @@ from tests.e2e.harness import (
     goto_app,
 )
 
-_RE_TUTORIAL_DIALOG = re.compile(r"튜토리얼|사용법|시작\s*가이드|가이드|read:on", re.I)
+_TUTORIAL_DIALOG_NAME = "read:on 사용 가이드"
 _RE_TUTORIAL_TRIGGER = re.compile(r"튜토리얼|사용법|도움말|가이드|\?", re.I)
 _RE_TUTORIAL_SKIP = re.compile(r"건너뛰기|닫기|나중에", re.I)
 _RE_TUTORIAL_NEXT = re.compile(r"^다음$|다음\s*단계", re.I)
@@ -43,37 +43,13 @@ _RE_TUTORIAL_FINISH = re.compile(r"시작하기|완료|학습\s*시작", re.I)
 
 def _wait_for_tutorial_dialog(page: Page, timeout_ms: int = 5000) -> Locator:
     """Strictly wait for TutorialModal dialog to become visible."""
-    dlg = page.get_by_role("dialog", name=_RE_TUTORIAL_DIALOG)
-    try:
-        dlg.first.wait_for(state="visible", timeout=timeout_ms)
-        return dlg.first
-    except Exception:
-        # Fallback: check any visible dialog containing '1 / 5' or '튜토리얼'
-        any_dialogs = page.get_by_role("dialog")
-        for idx in range(any_dialogs.count()):
-            cand = any_dialogs.nth(idx)
-            if cand.is_visible():
-                txt = cand.inner_text()
-                if re.search(r"1\s*/\s*5|튜토리얼|사용법|시작하기", txt):
-                    return cand
-        raise AssertionError(
-            "F-09 requirement not met: TutorialModal (role='dialog') did not auto-open on first visit."
-        )
+    dialog = page.get_by_role("dialog", name=_TUTORIAL_DIALOG_NAME, exact=True)
+    dialog.wait_for(state="visible", timeout=timeout_ms)
+    return dialog
 
 
 def _is_tutorial_dialog_visible(page: Page) -> bool:
-    dlg = page.get_by_role("dialog", name=_RE_TUTORIAL_DIALOG)
-    if dlg.count() > 0 and dlg.first.is_visible():
-        return True
-    any_dialogs = page.get_by_role("dialog")
-    for idx in range(any_dialogs.count()):
-        cand = any_dialogs.nth(idx)
-        try:
-            if cand.is_visible() and re.search(r"[1-5]\s*/\s*5|튜토리얼|사용법", cand.inner_text()):
-                return True
-        except Exception:
-            continue
-    return False
+    return page.get_by_role("dialog", name=_TUTORIAL_DIALOG_NAME, exact=True).is_visible()
 
 
 def _click_header_tutorial_replay(page: Page) -> None:
