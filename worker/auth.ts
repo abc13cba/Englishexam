@@ -4,7 +4,6 @@ import {
   generateSessionToken,
   hashPassword,
   sha256Hex,
-  timingSafeEqualStrings,
   verifyPassword,
 } from './crypto.ts'
 import {
@@ -26,7 +25,6 @@ import {
 
 export const SESSION_COOKIE_NAME = 'readon_session'
 export const SESSION_TTL_SECONDS = 2_592_000 // 30 days
-export const MAX_USERS = 30
 export const MAX_LOGIN_FAILURES = 10
 export const LOGIN_WINDOW_MS = 15 * 60 * 1000 // 15 minutes
 
@@ -328,20 +326,6 @@ export async function requireAdmin(
   return auth
 }
 
-async function verifyInviteCodeOrThrow(
-  submittedRaw: unknown,
-  activeInviteCode: string,
-): Promise<void> {
-  if (typeof submittedRaw !== 'string' || submittedRaw.trim().length === 0) {
-    throw new ApiError(403, 'INVALID_INVITE_CODE', '초대 코드를 입력해주세요.')
-  }
-  const submitted = submittedRaw.trim().toUpperCase()
-  const ok = await timingSafeEqualStrings(submitted, activeInviteCode.trim().toUpperCase())
-  if (!ok) {
-    throw new ApiError(403, 'INVALID_INVITE_CODE', '초대 코드가 올바르지 않습니다.')
-  }
-}
-
 export async function handleHealth(env: Env): Promise<Response> {
   await ensureSchema(env.DB)
   await getOrInitSessionSecret(env.DB, env)
@@ -360,7 +344,6 @@ export async function handleRegister(request: Request, env: Env): Promise<Respon
     username?: unknown
     displayName?: unknown
     password?: unknown
-    inviteCode?: unknown
   }>(request)
 
   const username = normalizeUsername(body.username)
@@ -371,20 +354,6 @@ export async function handleRegister(request: Request, env: Env): Promise<Respon
     cnt: number
   }>()
   const userCount = countRow?.cnt ?? 0
-
-  const activeInviteCode = await getOrInitInviteCode(env.DB, env)
-
-  if (userCount >= MAX_USERS) {
-    throw new ApiError(
-      403,
-      'USER_LIMIT_REACHED',
-      `최대 가입 인원(${MAX_USERS}명)에 도달했습니다.`,
-    )
-  }
-
-  if (userCount > 0) {
-    await verifyInviteCodeOrThrow(body.inviteCode, activeInviteCode)
-  }
 
   const existingUser = await env.DB.prepare(
     'SELECT 1 AS found FROM users WHERE username = ? LIMIT 1',
@@ -420,6 +389,7 @@ export async function handleRegister(request: Request, env: Env): Promise<Respon
     }
 
     if ((bootstrapRes.meta?.changes ?? 0) === 1) {
+      const activeInviteCode = await getOrInitInviteCode(env.DB, env)
       const { token } = await createSession(env.DB, userId, now)
       const user: AuthUser = {
         id: userId,
@@ -435,32 +405,20 @@ export async function handleRegister(request: Request, env: Env): Promise<Respon
       )
     }
 
-    // Lost concurrent first-user race; validate invite code and fall through to member insert
-    await verifyInviteCodeOrThrow(body.inviteCode, activeInviteCode)
   }
 
-  let memberRes
   try {
-    memberRes = await env.DB.prepare(
+    await env.DB.prepare(
       `INSERT INTO users (id, username, display_name, password_hash, role, disabled, created_at, updated_at, last_login_at)
-       SELECT ?, ?, ?, ?, 'member', 0, ?, ?, ?
-       WHERE (SELECT COUNT(*) FROM users) < ?`,
+       VALUES (?, ?, ?, ?, 'member', 0, ?, ?, ?)`,
     )
-      .bind(userId, username, displayName, passwordHash, nowIso, nowIso, nowIso, MAX_USERS)
+      .bind(userId, username, displayName, passwordHash, nowIso, nowIso, nowIso)
       .run()
   } catch (err) {
     if (isUniqueConstraintError(err)) {
       throw new ApiError(409, 'USERNAME_TAKEN', '이미 사용 중인 아이디입니다.')
     }
     throw err
-  }
-
-  if ((memberRes.meta?.changes ?? 0) === 0) {
-    throw new ApiError(
-      403,
-      'USER_LIMIT_REACHED',
-      `최대 가입 인원(${MAX_USERS}명)에 도달했습니다.`,
-    )
   }
 
   const { token } = await createSession(env.DB, userId, now)

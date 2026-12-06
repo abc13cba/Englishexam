@@ -472,7 +472,7 @@ export function AccountSheet({
                 </div>
                 <div className="invite-code num">{auth.bootstrapInviteCode}</div>
                 <p className="grade-note">
-                  함께 공부할 멤버에게 이 코드를 공유하세요. 관리자 탭에서 언제든 재발급하거나 변경할 수 있습니다.
+                  회원가입에는 코드가 필요 없어요. 관리자 탭에서 이 코드를 확인하고 변경할 수 있습니다.
                 </p>
               </div>
             )}

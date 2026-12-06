@@ -858,7 +858,7 @@ export default function App() {
       setAuthScreenOpen(false)
       if (result.isFirstAdmin && result.inviteCode) {
         setAccountOpen(true)
-        pushToast('success', '관리자 계정이 생성되었습니다. 초대코드를 확인해 주세요.')
+        pushToast('success', '관리자 계정이 생성되었습니다.')
       } else if (result.isRegister) {
         pushToast('success', `${result.user.displayName}님, 가입이 완료되었습니다.`)
       } else {

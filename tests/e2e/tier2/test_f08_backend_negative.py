@@ -1,14 +1,14 @@
 """Tier 2 E2E Boundary, Corner & Negative Tests — Feature F-08 Backend API (10 tests).
 
 Covers:
-- T2-F08-01: Register rejects missing or wrong inviteCode once admin exists
+- T2-F08-01: Public signup with and without a legacy inviteCode
 - T2-F08-02: Register validates username length (1 / 21), illegal chars, and duplicate lowercase collision
 - T2-F08-03: Register & change-password reject password < 4 chars
 - T2-F08-04: Login rate limit triggers 429 after 10 failures per (ip, username) without locking other users
 - T2-F08-05: Non-admin member receives 403 on all 4 admin endpoints
 - T2-F08-06: Unauthenticated and forged cookies receive 401 on all protected routes
 - T2-F08-07: Disabled user blocked on login, /api/auth/me, and /api/sync
-- T2-F08-08: 30-user soft cap rejects 31st registration (isolated ephemeral D1 + @requires_fresh_db)
+- T2-F08-08: Registration succeeds beyond 30 accounts (isolated ephemeral D1 + @requires_fresh_db)
 - T2-F08-09: Deterministic FSRS merge tie-breaks (last_review -> reps -> lapses) & monotonic Math.max
 - T2-F08-10: Malformed JSON & invalid sync payloads return 400 (never 500)
 """
@@ -158,41 +158,17 @@ class TestT2F08BackendNegative(E2ETestCase):
         self.assertIsInstance(user, dict)
         return client, username, user
 
-    def test_t2_f08_01_register_rejects_missing_or_wrong_invite_code(self) -> None:
-        """T2-F08-01: Once admin exists, register rejects missing, empty, or wrong inviteCode with 400/403."""
+    def test_t2_f08_01_public_signup_ignores_legacy_invite_code(self) -> None:
         self.require_api()
         self.ensure_admin_and_invite()
-
-        # 1) Omitted inviteCode
-        c1 = self.new_api_client()
-        r1 = c1.post(
-            "/api/auth/register",
-            json_body={"username": self.unique_username("noinv"), "password": "pass1234"},
-        )
-        self._assert_error_envelope(r1, (400, 403), "register missing inviteCode")
-        self.assertEqual(c1.get("/api/auth/me").status, 401)
-
-        # 2) Blank inviteCode
-        c2 = self.new_api_client()
-        r2 = c2.post(
-            "/api/auth/register",
-            json_body={"username": self.unique_username("empinv"), "password": "pass1234", "inviteCode": "   "},
-        )
-        self._assert_error_envelope(r2, (400, 403), "register empty inviteCode")
-        self.assertEqual(c2.get("/api/auth/me").status, 401)
-
-        # 3) Wrong inviteCode
-        c3 = self.new_api_client()
-        r3 = c3.post(
-            "/api/auth/register",
-            json_body={
-                "username": self.unique_username("badinv"),
-                "password": "pass1234",
-                "inviteCode": "WRONG-INVITE-9999",
-            },
-        )
-        self._assert_error_envelope(r3, (400, 403), "register wrong inviteCode")
-        self.assertEqual(c3.get("/api/auth/me").status, 401)
+        for extra in ({}, {"inviteCode": ""}, {"inviteCode": "OLD-CODE"}):
+            client = self.new_api_client()
+            signup = client.post("/api/auth/register", json_body={
+                "username": self.unique_username("public"), "password": "pass1234", **extra,
+            })
+            self.assertEqual(signup.status, 201, signup.text)
+            self.assertEqual(signup.json_data["user"]["role"], "member")
+            self.assertEqual(client.get("/api/auth/me").status, 200)
 
     def test_t2_f08_02_register_validates_username_constraints_and_duplicate_case_collision(self) -> None:
         """T2-F08-02: Username length (1 / 21), illegal chars -> 400; mixed-case duplicate -> 409."""
@@ -441,57 +417,30 @@ class TestT2F08BackendNegative(E2ETestCase):
         self._assert_error_envelope(r_login, (403,), "disabled user POST /api/auth/login")
 
     @requires_fresh_db
-    def test_t2_f08_08_soft_cap_30_users_rejects_31st(self) -> None:
-        """T2-F08-08: Fresh D1 accepts 30 total registrations (1 admin + 29 members) and rejects the 31st."""
+    def test_t2_f08_08_signup_beyond_30_preserves_existing_learning_records(self) -> None:
         with self.ephemeral_server() as srv:
             self.require_api(srv)
-
-            # User #1: auto-admin (no invite code)
-            admin_client = self.new_api_client(base_url=srv.base_url)
-            r_adm = admin_client.post(
-                "/api/auth/register",
-                json_body={
-                    "username": "cap_admin",
-                    "displayName": "Cap Admin",
-                    "password": "pass1234",
-                },
-            )
-            self.assertEqual(r_adm.status, 201, f"User #1 admin signup failed: {r_adm.text[:300]}")
-            invite = r_adm.json_data.get("inviteCode")
-            if not invite:
-                u_resp = admin_client.get("/api/admin/users")
-                self.assertEqual(u_resp.status, 200)
-                invite = u_resp.json_data.get("inviteCode")
-            self.assertTrue(invite, "Expected non-empty inviteCode after first admin registration.")
-
-            # Users #2..#30 (29 members)
-            for idx in range(2, 31):
-                c = self.new_api_client(base_url=srv.base_url)
-                r = c.post(
-                    "/api/auth/register",
-                    json_body={
-                        "username": f"cap_user_{idx:02d}",
-                        "password": "pass1234",
-                        "inviteCode": invite,
-                    },
-                )
-                self.assertEqual(
-                    r.status,
-                    201,
-                    f"Registration #{idx}/30 should succeed with 201, got {r.status}: {r.text[:250]}",
-                )
-
-            # User #31 must be rejected by 30-user soft cap
-            c_31 = self.new_api_client(base_url=srv.base_url)
-            r_31 = c_31.post(
-                "/api/auth/register",
-                json_body={
-                    "username": "cap_user_31",
-                    "password": "pass1234",
-                    "inviteCode": invite,
-                },
-            )
-            self._assert_error_envelope(r_31, (403, 409, 429), "31st user registration rejected by 30-user soft cap")
+            admin = self.new_api_client(base_url=srv.base_url)
+            credentials = {"username": "cap_admin", "password": "pass1234"}
+            signup = admin.post("/api/auth/register", json_body=credentials)
+            self.assertEqual(signup.status, 201)
+            original_user = signup.json_data["user"]
+            stored = admin.get("/api/sync").json_data
+            stored["userState"]["userGrade"] = 5
+            stored["userState"]["dailyActivity"] = {"2026-09-01": 3}
+            self.assertEqual(admin.put("/api/sync", json_body=stored).status, 200)
+            progress_before = admin.get("/api/sync").json_data["userState"]
+            for idx in range(2, 33):
+                client = self.new_api_client(base_url=srv.base_url)
+                member = client.post("/api/auth/register", json_body={
+                    "username": f"public_user_{idx:02d}", "password": "pass1234",
+                })
+                self.assertEqual(member.status, 201, member.text)
+                self.assertEqual(member.json_data["user"]["role"], "member")
+            returning = self.new_api_client(base_url=srv.base_url)
+            login = returning.post("/api/auth/login", json_body=credentials)
+            self.assertEqual(login.json_data["user"], original_user)
+            self.assertEqual(returning.get("/api/sync").json_data["userState"], progress_before)
 
     def test_t2_f08_09_fsrs_merge_tie_breaks_and_monotonic_max(self) -> None:
         """T2-F08-09: Equal last_review breaks ties by reps then lapses; dailyActivity/dailyNew obey monotonic Math.max."""

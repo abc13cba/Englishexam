@@ -84,7 +84,7 @@
   - 정적 SPA(`./dist`, `not_found_handling: "single-page-application"`)와 백엔드 REST API(`worker/index.ts`, `assets.run_worker_first: ["/api/*"]`)를 단일 Cloudflare Worker로 배포합니다.
   - Cloudflare D1 SQLite(`binding: "DB"`, `database_name: "englishexam-db"`)를 사용하며, 콜드 스타트 시 멱등 `ensureSchema(db)`가 `migrations/0001_init.sql`과 동일한 스키마를 자동 보장합니다.
 - **~10명 소규모 그룹 인증**:
-  - 초대코드 + 아이디(닉네임) + 비밀번호/PIN(4자 이상, WebCrypto `PBKDF2-SHA256` 100k iter + 16B salt) + D1 세션 기반 `HttpOnly; SameSite=Lax` 쿠키(30일 TTL, HTTPS `Secure`) 및 로그인 레이트 리밋을 적용합니다.
+  - 아이디와 비밀번호/PIN(4자 이상, WebCrypto `PBKDF2-SHA256` 100k iter + 16B salt)으로 가입하고 로그인합니다. D1 세션 기반 `HttpOnly; SameSite=Lax` 쿠키(30일 TTL, HTTPS `Secure`) 및 로그인 레이트 리밋을 적용합니다.
   - 최초 가입자는 자동으로 `role = 'admin'`을 부여받아 앱 내에서 초대코드 조회·복사·재발급, 멤버 비활성화, 친구 비밀번호 초기화를 처리할 수 있습니다.
   - 비로그인 게스트(`local`) 모드도 그대로 지원하며, 최초 로그인 시 `local` 네임스페이스의 학습 기록을 계정으로 1회 무손실 병합합니다.
 - **오프라인 우선 동기화**:

@@ -1000,7 +1000,7 @@ describe('Suite B — worker/sync.ts merge & node:sqlite D1 unit tests', () => {
     )
   })
 
-  test('node:sqlite D1 mock: ensureSchema idempotency, env.INVITE_CODE override, HTTPS Secure cookie, 30-user cap, & ASSETS fallback', async () => {
+  test('node:sqlite D1 mock: ensureSchema idempotency, env.INVITE_CODE override, HTTPS Secure cookie, open registration, & ASSETS fallback', async () => {
     const { db: db1, raw: raw1 } = createSqliteD1Mock()
     const { db: db2, raw: raw2 } = createSqliteD1Mock()
 
@@ -1074,22 +1074,7 @@ describe('Suite B — worker/sync.ts merge & node:sqlite D1 unit tests', () => {
       const rotateJson = (await rotateRes.json()) as { inviteCode: string }
       assert.equal(rotateJson.inviteCode, 'NEWCODE99')
 
-      // Old env.INVITE_CODE ('SEED2026') must now be rejected
-      const oldCodeRes = await worker.fetch(
-        new Request('http://127.0.0.1/api/auth/register', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            username: 'member02',
-            password: 'password123',
-            inviteCode: 'SEED2026',
-          }),
-        }),
-        env,
-      )
-      assert.equal(oldCodeRes.status, 403)
-
-      // New rotated code works over HTTP (no Secure flag) and x-forwarded-proto: https adds Secure flag
+      // Public signup still sends a Secure cookie when forwarded over HTTPS.
       const newCodeRes = await worker.fetch(
         new Request('http://127.0.0.1/api/auth/register', {
           method: 'POST',
@@ -1100,7 +1085,6 @@ describe('Suite B — worker/sync.ts merge & node:sqlite D1 unit tests', () => {
           body: JSON.stringify({
             username: 'member_02',
             password: 'password123',
-            inviteCode: '  newcode99  ',
           }),
         }),
         env,
@@ -1140,7 +1124,7 @@ describe('Suite B — worker/sync.ts merge & node:sqlite D1 unit tests', () => {
         assert.equal(r.status, 400)
       }
 
-      // 30-user soft cap: fill remaining 28 users directly in SQLite so total = 30
+      // Seed 30 existing users, then register another member through the public API.
       const nowIso = new Date().toISOString()
       const insertUser = raw1.prepare(
         `INSERT INTO users (id, username, display_name, password_hash, role, disabled, created_at, updated_at, last_login_at)
@@ -1150,7 +1134,7 @@ describe('Suite B — worker/sync.ts merge & node:sqlite D1 unit tests', () => {
         insertUser.run(`uid-${i}`, `user_${i}`, `User ${i}`, 'dummy', nowIso, nowIso, nowIso)
       }
 
-      // 31st user must be rejected with 403 USER_LIMIT_REACHED
+      // The next registration succeeds without an invite.
       const capRes = await worker.fetch(
         new Request('http://127.0.0.1/api/auth/register', {
           method: 'POST',
@@ -1158,14 +1142,13 @@ describe('Suite B — worker/sync.ts merge & node:sqlite D1 unit tests', () => {
           body: JSON.stringify({
             username: 'user_31',
             password: 'password123',
-            inviteCode: 'NEWCODE99',
           }),
         }),
         env,
       )
-      assert.equal(capRes.status, 403)
-      const capBody = (await capRes.json()) as Record<string, unknown>
-      assertErrorShape(capBody, 'USER_LIMIT_REACHED')
+      assert.equal(capRes.status, 201)
+      const signup = (await capRes.json()) as { user: { role: string } }
+      assert.equal(signup.user.role, 'member')
     } finally {
       raw1.close()
       raw2.close()
@@ -1486,28 +1469,13 @@ describe('Suite C — Live wrangler dev + Local SQLite D1 HTTP integration tests
     assert.equal(adminMe.status, 200)
     assert.equal((adminMe.json.user as Record<string, unknown>).id, adminUser.id)
 
-    // 4. Invite code enforcement & Member 2 registration
-    const noInvite = await member2.request('/api/auth/register', {
-      method: 'POST',
-      body: { username: 'member02', password: 'password123' },
-    })
-    assert.equal(noInvite.status, 403)
-    assertErrorShape(noInvite.json, 'INVALID_INVITE_CODE')
-
-    const wrongInvite = await member2.request('/api/auth/register', {
-      method: 'POST',
-      body: { username: 'member02', password: 'password123', inviteCode: 'WRONGCODE' },
-    })
-    assert.equal(wrongInvite.status, 403)
-    assertErrorShape(wrongInvite.json, 'INVALID_INVITE_CODE')
-
+    // 4. Member signup is open even when an administrator already exists.
     const regMember2 = await member2.request('/api/auth/register', {
       method: 'POST',
       body: {
         username: 'Member02',
         displayName: '친구2',
         password: 'password123',
-        inviteCode: `  ${initialInviteCode.toLowerCase()}  `,
       },
     })
     assert.equal(regMember2.status, 201)
@@ -1703,19 +1671,10 @@ describe('Suite C — Live wrangler dev + Local SQLite D1 HTTP integration tests
     assert.equal(customRot.status, 200)
     assert.equal(customRot.json.inviteCode, 'CLASS-2026')
 
-    // Old code rejected; new code registers Member 3
-    assert.equal(
-      (
-        await member3.request('/api/auth/register', {
-          method: 'POST',
-          body: { username: 'member03', password: 'initpass', inviteCode: initialInviteCode },
-        })
-      ).status,
-      403,
-    )
+    // Code rotation has no bearing on public signup.
     const regMember3 = await member3.request('/api/auth/register', {
       method: 'POST',
-      body: { username: 'member03', password: 'initpass', inviteCode: 'class-2026' },
+      body: { username: 'member03', password: 'initpass' },
     })
     assert.equal(regMember3.status, 201)
     const member3Id = (regMember3.json.user as Record<string, unknown>).id as string

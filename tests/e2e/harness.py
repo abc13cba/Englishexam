@@ -1149,12 +1149,6 @@ def register_user_ui(
     if pw_inputs.count() > 1 and pw_inputs.nth(1).is_visible():
         pw_inputs.nth(1).fill(password)
 
-    if invite_code is not None:
-        invite_input = _locate_form_input(page, _RE_INVITE_FIELD)
-        if invite_input is None:
-            raise AssertionError("Invite code input not found on AuthScreen during registration.")
-        invite_input.fill(invite_code)
-
     auth_dialog = page.get_by_role("dialog", name="계정 로그인 및 회원가입")
     submit_btn = auth_dialog.locator('form button[type="submit"]')
     if submit_btn.count() == 0:

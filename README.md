@@ -33,8 +33,8 @@
 - **단일 배포 풀스택 (`wrangler.jsonc`)**:
   - 정적 SPA(`./dist`, `not_found_handling: "single-page-application"`)와 백엔드 REST API(`worker/index.ts`, `assets.run_worker_first: ["/api/*"]`)를 단일 Worker에서 서빙합니다.
   - Cloudflare D1 SQLite(`binding: "DB"`, `database_name: "englishexam-db"`)를 사용하며, 콜드 스타트 시 멱등 `ensureSchema(db)`가 `migrations/0001_init.sql`과 동일한 테이블을 자동 초기화합니다.
-- **소규모(~10명) 초대코드·비밀번호(PIN) 인증**:
-  - 초대코드 + 아이디(닉네임) + 비밀번호/PIN(4자 이상, WebCrypto `PBKDF2-SHA256` 100k iter + 16B salt) + D1 세션 기반 `HttpOnly; SameSite=Lax` 쿠키(30일 TTL, HTTPS `Secure`) + 로그인 레이트 리밋.
+- **공개 회원가입과 비밀번호(PIN) 인증**:
+  - 아이디와 비밀번호/PIN(4자 이상, WebCrypto `PBKDF2-SHA256` 100k iter + 16B salt) + D1 세션 기반 `HttpOnly; SameSite=Lax` 쿠키(30일 TTL, HTTPS `Secure`) + 로그인 레이트 리밋.
   - 최초 가입 계정에 자동으로 `admin` 권한을 부여해 앱 내 계정 시트에서 초대코드 확인·복사·재발급, 멤버 비활성화, 친구 비밀번호 초기화를 바로 처리할 수 있습니다.
   - 비로그인 게스트(`local`) 모드를 지원하며, 첫 로그인 시 `local` 학습 기록을 계정으로 1회 무손실 자동 병합합니다.
 - **오프라인 우선 동기화**:

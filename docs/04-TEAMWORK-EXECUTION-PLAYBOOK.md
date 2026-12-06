@@ -55,7 +55,7 @@
    - 10~12문항 적응형 테스트(`4지선다 + 모름`) → 등급 자동 판정 및 적용.
    - 등급 상향 시 비파괴 숨김, 등급 하향 시 **기존 복습 우선 + 신규 하루 15개 점진 유입** 적용.
 5. **백엔드 · 인증 · 6-파이프라인 동기화 (Cloudflare Workers + D1)**:
-   - `worker/index.ts` + D1 `ensureSchema`, 초대코드 + 아이디/비밀번호(PIN) 인증, 최초 가입자 관리자 패널, `user.id` 네임스페이스 오프라인 우선 `PUT /api/sync` (카드별 `last_review` 병합).
+   - `worker/index.ts` + D1 `ensureSchema`, 아이디/비밀번호(PIN) 공개 회원가입, 최초 가입자 관리자 패널, `user.id` 네임스페이스 오프라인 우선 `PUT /api/sync` (카드별 `last_review` 병합).
 6. **첫 방문·다시보기 튜토리얼 (`TutorialModal`)**:
    - 최초 방문 시 1회 자동 노출 + 헤더 `?` / 홈 / 계정 시트에서 언제든 다시보기.
 

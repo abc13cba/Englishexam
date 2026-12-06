@@ -35,12 +35,6 @@ function formatAuthError(err: unknown): string {
       return '아이디 또는 비밀번호가 올바르지 않습니다.'
     }
     if (err.status === 403) {
-      if (err.code === 'INVALID_INVITE_CODE') {
-        return '초대코드가 올바르지 않습니다. 관리자에게 최신 초대코드를 확인해 주세요.'
-      }
-      if (err.code === 'USER_LIMIT_REACHED') {
-        return '그룹 최대 가입 인원에 도달해 더 이상 가입할 수 없습니다.'
-      }
       if (err.code === 'ACCOUNT_DISABLED') {
         return '비활성화된 계정입니다. 관리자에게 문의해 주세요.'
       }
@@ -71,7 +65,6 @@ export function AuthScreen({
   const [displayName, setDisplayName] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [inviteCode, setInviteCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const boxRef = useRef<HTMLDivElement | null>(null)
@@ -114,7 +107,6 @@ export function AuthScreen({
 
     const cleanUsername = username.trim().toLowerCase()
     const cleanDisplayName = displayName.trim()
-    const cleanInvite = inviteCode.trim().toUpperCase()
 
     if (!USERNAME_RE.test(cleanUsername)) {
       setError('아이디는 2~20자의 영문 소문자, 숫자, 한글, _, - 만 사용할 수 있습니다.')
@@ -124,15 +116,9 @@ export function AuthScreen({
       setError('비밀번호(또는 PIN)는 4자 이상 입력해 주세요.')
       return
     }
-    if (tab === 'register') {
-      if (cleanDisplayName.length > 40) {
-        setError('닉네임은 40자 이하로 입력해 주세요.')
-        return
-      }
-      if (!isFirstAdminSetup && cleanInvite.length === 0) {
-        setError('관리자에게 받은 초대코드를 입력해 주세요.')
-        return
-      }
+    if (tab === 'register' && cleanDisplayName.length > 40) {
+      setError('닉네임은 40자 이하로 입력해 주세요.')
+      return
     }
 
     setError(null)
@@ -146,7 +132,6 @@ export function AuthScreen({
           username: cleanUsername,
           displayName: cleanDisplayName || undefined,
           password,
-          inviteCode: isFirstAdminSetup ? undefined : cleanInvite,
         })
         const isFirstAdmin = Boolean(res.inviteCode) || res.user.role === 'admin'
         onAuthenticated({
@@ -180,7 +165,7 @@ export function AuthScreen({
         <div className="modal-head">
           <div>
             <span className="label">read:on 클라우드 동기화</span>
-            <h3>{tab === 'login' ? '계정 로그인' : isFirstAdminSetup ? '초기 관리자 가입' : '초대코드 회원가입'}</h3>
+            <h3>{tab === 'login' ? '계정 로그인' : isFirstAdminSetup ? '초기 관리자 가입' : '회원가입'}</h3>
           </div>
           {onClose && (
             <button type="button" className="sel-close" aria-label="닫기" onClick={onClose}>
@@ -213,7 +198,7 @@ export function AuthScreen({
         <div className="modal-body">
           {tab === 'register' && isFirstAdminSetup && (
             <div className="auth-banner" role="note">
-              첫 가입자는 자동으로 관리자가 됩니다. 가입 완료 시 그룹 초대코드가 발급됩니다.
+              첫 가입자는 관리자가 됩니다.
             </div>
           )}
 
@@ -294,27 +279,6 @@ export function AuthScreen({
                 </button>
               </div>
             </div>
-
-            {tab === 'register' && !isFirstAdminSetup && (
-              <div className="auth-field">
-                <label className="label" htmlFor="auth-invite-code">
-                  그룹 초대코드
-                </label>
-                <input
-                  id="auth-invite-code"
-                  type="text"
-                  className="sel-input auth-input auth-code-input"
-                  value={inviteCode}
-                  onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                  placeholder="예: READON-2026"
-                  autoCapitalize="characters"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  disabled={submitting}
-                  required
-                />
-              </div>
-            )}
 
             {error && (
               <div className="auth-err" role="alert">

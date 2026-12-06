@@ -82,11 +82,12 @@ const STEPS: TutorialStep[] = [
   {
     title: '다른 기기에서 이어서 공부하기',
     image: accountImage,
-    height: 574,
+    height: 699,
     annotations: [
-      { x: 91, y: 21.7, label: '로그인 메뉴에서 회원가입' },
-      { x: 88, y: 82, label: '초대코드 입력' },
-      { x: 88, y: 92.7, label: '회원가입 누르기' },
+      { x: 91, y: 15.1, label: '로그인 메뉴에서 회원가입' },
+      { x: 92.1, y: 27.5, label: '아이디 정하기' },
+      { x: 92.1, y: 60, label: '비밀번호 입력' },
+      { x: 92.1, y: 68.8, label: '회원가입 누르기' },
     ],
   },
 ]

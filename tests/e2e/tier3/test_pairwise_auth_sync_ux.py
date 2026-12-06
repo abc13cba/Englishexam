@@ -494,26 +494,11 @@ class TestTier3PairwiseAuthSyncUX(E2ETestCase):
                 old_code = admin_client.get("/api/admin/users").json_data.get("inviteCode")
             self.assertTrue(old_code, "Admin must have an active initial inviteCode.")
 
-            # 2) Admin rotates invite code -> old code rejected, new code accepted
+            # 2) Admin rotates the legacy code; signup stays open
             rot = admin_client.post("/api/admin/invite-code", json_body={})
             self.assertEqual(rot.status, 200, f"Rotate invite code failed: {rot.status} {rot.text[:300]}")
             new_code = rot.json_data.get("inviteCode")
             self.assertTrue(new_code and new_code != old_code, f"Rotated code must differ from old: {old_code} -> {new_code}")
-
-            bad_reg_client = self.new_api_client(srv.base_url)
-            bad_reg = bad_reg_client.post(
-                "/api/auth/register",
-                json_body={
-                    "username": self.unique_username("oldc"),
-                    "password": "member_pw_1",
-                    "inviteCode": old_code,
-                },
-            )
-            self.assertIn(
-                bad_reg.status,
-                (400, 403),
-                f"Old rotated invite code must be rejected with 400/403, got {bad_reg.status}: {bad_reg.text[:250]}",
-            )
 
             member_user = self.unique_username("mem10")
             member_pw_1 = "member_pw_1"
@@ -525,7 +510,6 @@ class TestTier3PairwiseAuthSyncUX(E2ETestCase):
                     "username": member_user,
                     "displayName": "친구",
                     "password": member_pw_1,
-                    "inviteCode": new_code,
                 },
             )
             self.assertEqual(mem_reg.status, 201, f"Register with new invite code failed: {mem_reg.status} {mem_reg.text[:300]}")
