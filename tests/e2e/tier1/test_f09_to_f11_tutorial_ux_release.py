@@ -28,6 +28,7 @@ from tests.e2e.harness import (
     dismiss_tutorial_if_open,
     enter_app_as_guest,
     measure_recall_cls,
+    open_account_sheet,
     open_vocab_modal,
 )
 
@@ -421,6 +422,7 @@ class TestTier1F10CobaltUXAndCLS(E2ETestCase):
         )
 
         # 2) Switch to 빈칸 (cloze) mode and measure reveal CLS
+        dock.get_by_role("button", name="보통").click()
         cloze_tab = dock.get_by_role("tab", name="빈칸").or_(dock.get_by_role("button", name="빈칸"))
         if cloze_tab.count() > 0 and cloze_tab.first.is_visible():
             cloze_tab.first.click()

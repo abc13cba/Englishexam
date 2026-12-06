@@ -340,7 +340,7 @@ export function AccountSheet({
                 <div>
                   <div className="account-name">로컬 전용 학습 중</div>
                   <p className="grade-note">
-                    현재 이 기기의 브라우저에만 학습 기록이 저장됩니다. 초대코드로 로그인하면 여러 기기에서 FSRS 복습 기록과 설정을 자동으로 동기화할 수 있습니다.
+                    지금은 이 기기에만 학습 기록이 저장됩니다. 로그인하면 다른 기기에서도 이어서 공부할 수 있습니다.
                   </p>
                 </div>
               </div>

@@ -52,7 +52,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "지엽적 함정: 새 인쇄 업체를 고려 중이라는 배경 일부만 부각하고 정작 가격 문의 목적을 놓쳤다.",
       },
       {
-        text: "Price Quote Request for Updated High School Promotional Materials",
+        text: "Requesting a Quote for New School Brochures",
         isCorrect: true,
         reason: "디자인을 개편한 고등학교 홍보물 인쇄에 대한 견적 요청이라는 글의 핵심을 자연스럽게 요약했다.",
       },
@@ -138,7 +138,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "지엽적 함정: 일정 언급과 디자인 개편 배경에만 머물러 비용 견적 문의라는 요지를 빠뜨렸다.",
       },
       {
-        text: "A teacher requests a cost estimate before printing 500 color school brochures.",
+        text: "A teacher asks for a quote to print 500 color school brochures.",
         isCorrect: true,
         reason: "컬러 소책자 500부 인쇄를 진행하기 전에 교사가 비용 견적을 문의한다는 글의 요지를 정확히 포착했다.",
       },
@@ -181,7 +181,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "주제 이탈: 그래픽 디자이너 초청 워크숍은 지문 내용과 전혀 관련이 없다.",
       },
       {
-        text: "A school asks a prospective printer for pricing to finalize its brochure plans.",
+        text: "A school asks a prospective printer for a quote before making its brochures.",
         isCorrect: true,
         reason: "소책자 제작 예산·일정 확정을 위해 예비 인쇄 업체에 가격을 문의하는 글의 핵심을 잘 요약했다.",
       },
@@ -237,7 +237,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "지엽적 함정: 디자인이 요구사항에 잘 맞는다는 언급에만 치우쳐 비용 문의 목적을 놓쳤다.",
       },
       {
-        text: "예산과 일정 수립을 위한 학교 소책자 인쇄 비용 조회",
+        text: "학교 소책자 제작을 위한 인쇄비 문의",
         isCorrect: true,
         reason: "예산과 일정을 효과적으로 정하기 위해 소책자 인쇄 비용을 알아보는 글의 핵심을 잘 드러낸다.",
       },
@@ -323,7 +323,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "지엽적 함정: 4쪽 분량이라는 단편적 사양을 과장해 실제 문의 목적을 가렸다.",
       },
       {
-        text: "학교가 홍보 소책자 500부 컬러 인쇄를 앞두고 예비 업체에 비용을 문의한다.",
+        text: "학교가 컬러 홍보 소책자 500부의 인쇄비를 문의한다.",
         isCorrect: true,
         reason: "4쪽 컬러 500부 인쇄를 진행하기에 앞서 새 인쇄 업체에 비용을 묻는 글의 요지를 정확히 정리했다.",
       },
@@ -366,7 +366,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "과도한 일반화: 일반적인 계약 행정 절차 안내로 글의 범위를 지나치게 넓혔다.",
       },
       {
-        text: "Pendington 고교가 새 홍보 소책자 제작 계획을 세우기 위해 인쇄 단가를 물어본다.",
+        text: "Pendington 고교가 소책자 제작에 앞서 인쇄 단가를 묻는다.",
         isCorrect: true,
         reason: "예산과 일정 수립에 도움을 얻고자 새 인쇄 업체에 홍보 소책자 인쇄 비용을 문의하는 요지에 부합한다.",
       },
@@ -466,7 +466,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "주제 이탈: 공동 집필을 통한 슬럼프 극복은 지문에 없는 엉뚱한 주장이다.",
       },
       {
-        text: "Seek feedback from discerning readers with helpful insight, not mere closeness.",
+        text: "Seek feedback from perceptive readers rather than close friends.",
         isCorrect: true,
         reason: "친밀함이 아니라 도움이 되는 비판적 통찰력을 갖춘 독자에게 피드백을 구하라는 핵심 주장을 정확히 담았다.",
       },
@@ -509,7 +509,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "과도한 일반화: 베스트셀러 출판을 위한 보편적 스토리텔링 전략으로 범위를 과장했다.",
       },
       {
-        text: "Choose readers based on proven critical skill rather than personal ties.",
+        text: "Choose reviewers for their critical skill rather than personal ties.",
         isCorrect: true,
         reason: "개인적 친분보다 검증된 비평 능력을 보고 독자를 고르라는 필자의 핵심 권고를 정확히 반영했다.",
       },
@@ -552,7 +552,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "과도한 일반화: 모든 직업군의 의사소통과 신뢰 문제로 범위를 과도하게 확장했다.",
       },
       {
-        text: "Valuable writing feedback comes from carefully selected readers, not close relations.",
+        text: "Useful feedback depends on the reader’s judgment rather than personal ties.",
         isCorrect: true,
         reason: "가치 있는 피드백은 가까운 지인이 아니라 비판적 안목을 지닌 선별된 독자에게서 나온다는 요지를 정확히 요약했다.",
       },
@@ -651,7 +651,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "주제 이탈: 슬럼프 극복과 공동 집필은 지문에 없는 엉뚱한 주장이다.",
       },
       {
-        text: "친분이나 아무 작가가 아니라 실질적 통찰을 줄 독자를 골라 피드백을 받아야 한다.",
+        text: "친분보다 안목을 기준으로 독자를 골라 피드백을 받아야 한다.",
         isCorrect: true,
         reason: "친밀함이 아닌 비판적 통찰력과 검증된 도움 여부를 보고 독자를 선택하라는 필자의 주장을 정확히 담았다.",
       },
@@ -694,7 +694,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "과도한 일반화: 출판 시장 이해와 다독이라는 지나치게 포괄적인 주제로 벗어났다.",
       },
       {
-        text: "자신의 글을 최선을 다해 다듬은 뒤 검증된 비평 안목을 지닌 독자에게 조언을 구해야 한다.",
+        text: "원고를 다듬은 뒤 비평 안목이 검증된 독자에게 조언을 구해야 한다.",
         isCorrect: true,
         reason: "스스로 최선을 다한 후 비판적 통찰과 도움이 검증된 독자에게 의견을 구하라는 핵심 주장을 온전히 담았다.",
       },
@@ -794,7 +794,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "지엽적 함정: 사전 의제 배부는 나무의 줄기 비유를 위한 일부 소재일 뿐 핵심 주제가 아니다.",
       },
       {
-        text: "Embracing Branching Discussions and Shifts in Flexible-Time Meetings",
+        text: "Why Flexible-Time Meetings Branch Beyond the Agenda",
         isCorrect: true,
         reason: "유연한 시간 문화의 회의가 가지를 뻗는 논의와 방향 전환을 자연스럽게 수용한다는 핵심을 잘 담았다.",
       },
@@ -837,7 +837,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "주제 이탈: 화상 회의 도입은 지문에 없는 엉뚱한 주제이다.",
       },
       {
-        text: "Flexible-time meetings work best when managers adapt to shifting priorities organically.",
+        text: "Let discussions branch as priorities shift in flexible-time meetings.",
         isCorrect: true,
         reason: "유연한 시간 문화의 회의는 관리자가 변화하는 우선순위에 유기적으로 대응할 때 가장 생산적이라는 주장을 정확히 담았다.",
       },
@@ -880,7 +880,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "과도한 일반화: 국제 외교와 무역 전반으로 지문 범위를 지나치게 확장했다.",
       },
       {
-        text: "In flexible-time cultures, nonlinear, branching meetings are natural and productive.",
+        text: "Flexible-time cultures treat branching discussions as a productive part of meetings.",
         isCorrect: true,
         reason: "유연한 시간 문화에서는 비선형적으로 가지를 뻗는 회의가 자연스럽고 생산적이라는 핵심 요지를 정확히 요약했다.",
       },
@@ -936,7 +936,7 @@ export const titleBankMockA: TitleQuestion[] = [
     style: "title",
     options: [
       {
-        text: "유연한 시간 문화의 회의: 의제를 줄기 삼아 뻗어 나가는 유기적 성장",
+        text: "유연한 시간 문화에서 가지를 뻗는 회의",
         isCorrect: true,
         reason: "의제를 줄기 삼아 비선형적으로 가지를 뻗으며 성장하는 유연한 시간 문화 회의의 특성을 정확히 담았다.",
       },
@@ -979,7 +979,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "지엽적 함정: 사전 안건 배부라는 도입부 세부 사실에만 치우쳐 있다.",
       },
       {
-        text: "방해와 방향 전환을 생산성으로 바꾸는 유연한 시간 문화의 회의 방식",
+        text: "방해와 의제 전환을 활용하는 유연한 회의",
         isCorrect: true,
         reason: "방해·의제 변경·방향 전환을 자연스럽고 생산적인 성장 과정으로 보는 글의 핵심을 잘 요약했다.",
       },
@@ -1022,7 +1022,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "주제 이탈: 스탠딩 회의 도입은 지문 내용과 전혀 관련이 없다.",
       },
       {
-        text: "유연한 시간 문화에서는 변화하는 우선순위에 맞춰 비선형적으로 흐르는 회의를 수용해야 한다.",
+        text: "유연한 시간 문화에서는 우선순위에 따라 회의 방향을 바꿔야 한다.",
         isCorrect: true,
         reason: "고정된 선형 의제보다 변화하는 요구와 우선순위를 유연하게 활용하는 회의 태도의 핵심을 정확히 담았다.",
       },
@@ -1251,7 +1251,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "과도한 일반화: 식사 후 문자를 보내라고 했지, 디지털 기기를 전면 폐기하자는 글이 아니다.",
       },
       {
-        text: "Separate mealtime from online activity to protect both digestion and clarity.",
+        text: "Set screens aside at meals for better digestion and clearer communication.",
         isCorrect: true,
         reason: "소화와 명확한 의사소통을 모두 지키기 위해 식사 시간과 온라인 활동을 분리하라는 주장을 정확히 담았다.",
       },
@@ -1294,7 +1294,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "과도한 일반화: 인류 생물학 전반의 변화라는 지나치게 거창하고 추상적인 진술이다.",
       },
       {
-        text: "Digital multitasking while eating diverts energy from digestion and causes poor communication.",
+        text: "Digital multitasking at meals disrupts digestion and communication.",
         isCorrect: true,
         reason: "식사 중 디지털 멀티태스킹이 소화 에너지를 분산시키고 오해 섞인 문자와 소화 불량을 부른다는 요지를 정확히 요약했다.",
       },
@@ -1393,7 +1393,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "주제 이탈: 취침 전 화면 노출과 숙면은 지문과 무관한 주제이다.",
       },
       {
-        text: "식사 중 디지털 멀티태스킹을 멈추고 음식을 충분히 맛보고 소화시킨 뒤 문자를 보내야 한다.",
+        text: "식사 중에는 디지털 기기를 내려놓고 식사가 끝난 뒤에 문자를 보내야 한다.",
         isCorrect: true,
         reason: "온라인 활동을 잠시 내려놓고 식사와 소화에 온전히 집중한 뒤 문자를 보내라는 핵심 주장을 정확히 담았다.",
       },
@@ -1622,7 +1622,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "과도한 일반화: 청각 환경 전반에 대한 인간 뇌의 진화로 범위를 지나치게 넓혔다.",
       },
       {
-        text: "Listeners crave musical tension—from rhythm or harmony—to experience drama and pleasure.",
+        text: "Musical tension makes listening dramatic and rewarding.",
         isCorrect: true,
         reason: "리듬의 모호함이나 예상치 못한 화음·전조 등 다양한 긴장감이 음악의 드라마와 즐거움을 만든다는 요지를 정확히 담았다.",
       },
@@ -1665,7 +1665,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "과도한 일반화: 서양 예술사의 미적 취향 변화라는 지나치게 넓은 진술이다.",
       },
       {
-        text: "Shifting forms of tension and release create excitement and forward momentum in music.",
+        text: "Tension and release give music excitement and momentum.",
         isCorrect: true,
         reason: "리듬 모호함에서 화음·전조로 이어지는 다양한 긴장과 해소가 음악의 흥분과 전개감을 만든다는 요지를 정확히 정리했다.",
       },
@@ -1764,7 +1764,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "주제 이탈: 어린이 리듬 기보 교육은 지문의 논점과 무관하다.",
       },
       {
-        text: "음악이 청자에게 깊은 즐거움과 전개감을 주려면 긴장감을 만들고 이끄는 과정이 필요하다.",
+        text: "음악 속 긴장과 해소는 청자에게 즐거움과 전개감을 준다.",
         isCorrect: true,
         reason: "편안한 리듬을 넘어 긴장을 조성하고 악장을 몰아가는 과정이 만족과 즐거움을 낳는다는 핵심 주장을 담았다.",
       },
@@ -1950,7 +1950,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "주제 이탈: 기업의 광고 수익 극대화 전략은 지문의 교육적 관점과 벗어난 주제이다.",
       },
       {
-        text: "Schools should teach students to recognize deliberate, profit-driven distraction tactics.",
+        text: "Teach students to spot digital tactics designed to capture attention.",
         isCorrect: true,
         reason: "학생들이 이윤 동기와 심리학에 기반한 의도적 주의 분산 설계를 인식하도록 가르쳐야 한다는 핵심을 담았다.",
       },
@@ -1993,7 +1993,7 @@ export const titleBankMockA: TitleQuestion[] = [
         reason: "과도한 일반화: 현대 교육 제도와 기술 혁신의 격차 일반론으로 초점이 흐려졌다.",
       },
       {
-        text: "Attention literacy equips youth to spot manipulative media designs and use tech critically.",
+        text: "Attention literacy helps students recognize manipulation online.",
         isCorrect: true,
         reason: "주의력 문해력 교육이 청소년으로 하여금 조작적 미디어 설계를 알아차리고 비판적 사용자가 되게 한다는 요지를 정확히 담았다.",
       },

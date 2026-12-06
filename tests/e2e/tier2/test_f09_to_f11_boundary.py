@@ -448,6 +448,20 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
         ).first.click()
         assert_min_tap_targets(page, ".ttl-opts button.opt", min_px=44.0, label="390 title choice buttons")
 
+        card = page.locator(".card")
+        baseline = card.bounding_box()
+        assert baseline is not None
+        sources = page.get_by_role("tablist", name="출처 선택")
+        for source in ("교과서", "모의고사"):
+            sources.get_by_role("tab", name=source, exact=True).click()
+            for kind in ("무작위 배열", "어휘 변형", "제목·주장"):
+                prac_tabs.get_by_role("button", name=kind, exact=True).click()
+                box = card.bounding_box()
+                assert box is not None
+                self.assertAlmostEqual(box["x"], baseline["x"], delta=0.5)
+                self.assertAlmostEqual(box["width"], baseline["width"], delta=0.5)
+                assert_no_horizontal_overflow(page, f"390 {source} {kind}")
+
     def test_t2_f10_05_textbook_60_sentence_all_layout_combos_zero_overflow_360(self) -> None:
         """T2-F10-05: Cycling lr/tb x paired/separate x numbers on 60-sentence Textbook 2과 keeps 0 overflow at 360x740."""
         page = self.new_page(viewport=VIEWPORT_MOBILE_360)

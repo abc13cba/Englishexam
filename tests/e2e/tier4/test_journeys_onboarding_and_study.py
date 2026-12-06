@@ -120,6 +120,8 @@ class TestTier4JourneysOnboardingAndStudy(E2ETestCase):
             self.assertTrue(initial_code, "Initial admin inviteCode must be non-empty.")
 
             sheet = open_account_sheet(page, timeout_ms=8000)
+            sheet.get_by_role("tab", name="관리자", exact=True).click()
+            sheet.get_by_text(initial_code, exact=True).wait_for()
             sheet_text = sheet.inner_text()
             self.assertIn(
                 initial_code,
@@ -291,7 +293,7 @@ class TestTier4JourneysOnboardingAndStudy(E2ETestCase):
         nav_to(page, "홈")
         assert_viewport_health(page, label="T4-02 Mobile Home Post-Study")
         home_text = page.locator("main").inner_text()
-        self.assertRegex(home_text, r"1일\s*연속", f"Expected '1일 연속' streak on Home after study: {home_text[:400]}")
+        self.assertRegex(home_text, r"1\s*일\s*연속", f"Expected '1일 연속' streak on Home after study: {home_text[:400]}")
         self.assertRegex(home_text, r"[2-9]\d*|오늘\s*복습", f"Expected updated review count on Home: {home_text[:400]}")
 
         # Wait for sync then reload and verify persistence
@@ -307,7 +309,7 @@ class TestTier4JourneysOnboardingAndStudy(E2ETestCase):
         nav_to(page, "홈")
         self.assertRegex(
             page.locator("main").inner_text(),
-            r"1일\s*연속",
+            r"1\s*일\s*연속",
             "Home streak ('1일 연속') must persist across full page reload.",
         )
 

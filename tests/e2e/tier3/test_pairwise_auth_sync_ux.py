@@ -168,6 +168,8 @@ class TestTier3PairwiseAuthSyncUX(E2ETestCase):
         nav_to(page_b, "지문")
         select_source(page_b, "모의고사")
         select_passage_pill(page_b, "18번")
+        enter_recall_mode(page_b, style="meaning")
+        exit_recall_mode(page_b)
         dlg_b = open_vocab_modal(page_b)
         active_text = dlg_b.inner_text()
         self.assertIn(
@@ -640,10 +642,12 @@ class TestTier3PairwiseAuthSyncUX(E2ETestCase):
         self.assertRegex(sheet_text, r"튜토리얼|사용법", f"AccountSheet must offer tutorial replay: {sheet_text[:300]}")
         self.assertRegex(sheet_text, r"로그아웃", f"AccountSheet must offer logout button: {sheet_text[:300]}")
         if is_admin and admin_info.get("inviteCode"):
+            sheet.get_by_role("tab", name="관리자", exact=True).click()
+            sheet.get_by_text(admin_info["inviteCode"], exact=True).wait_for()
             self.assertIn(
                 admin_info["inviteCode"],
-                sheet_text,
-                f"Admin AccountSheet must display active invite code {admin_info['inviteCode']!r}: {sheet_text[:400]}",
+                sheet.inner_text(),
+                "Admin AccountSheet must display the active invite code under 관리자.",
             )
 
         primary_sheet_btns = sheet.get_by_role("button", name=re.compile(r"튜토리얼|로그아웃|재발급|복사|저장|변경"))

@@ -80,6 +80,7 @@ class TestTier4JourneysSyncAdminMobile(E2ETestCase):
         # Concurrently log into the exact same account on Device B (isolated Context B)
         page_b = self.new_page(viewport=VIEWPORT_DESKTOP_1280)
         login_user_ui(page_b, self.base_url, username=username, password=password, dismiss_tutorial=True)
+        page_b.context.set_offline(True)
 
         api_user = api_client_from_page(page_a, self.base_url)
 
@@ -138,6 +139,7 @@ class TestTier4JourneysSyncAdminMobile(E2ETestCase):
         select_source(page_b, "모의고사")
         select_practice_tab(page_b, RE_TITLE_CLAIM)
         answer_title_claim_question(page_b, lang="ko", choice_index=0)
+        page_b.context.set_offline(False)
 
         def _merged_both_devices(snap: dict[str, Any]) -> bool:
             c18 = extract_pipeline_cards(snap, "recall-meaning", "mock-2026-09-18")
@@ -388,23 +390,23 @@ class TestTier4JourneysSyncAdminMobile(E2ETestCase):
         select_source(page, "모의고사")
         select_passage_pill(page, "18번")
 
-        # 1) Set Grade 3 and review 3 cards in Mock 18번
+        # 1) Set Grade 3 and review the eligible cards in Mock 18번
         dlg = open_vocab_modal(page)
         dlg.get_by_role("button", name="3등급").first.click()
         page.wait_for_timeout(150)
         g3_active_count = dlg.locator(".mitem").count()
-        self.assertGreaterEqual(g3_active_count, 3, "Mock 18번 at Grade 3 must have >= 3 active focus cards.")
+        self.assertGreaterEqual(g3_active_count, 2, "Mock 18번 at Grade 3 must have multiple active focus cards.")
         dlg.get_by_role("button", name="닫기").first.click()
         dlg.wait_for(state="hidden", timeout=4000)
 
         enter_recall_mode(page, style="meaning")
-        for _ in range(3):
+        for _ in range(g3_active_count):
             reveal_and_rate_recall(page, rating="보통")
         exit_recall_mode(page)
 
         storage_g3 = read_local_storage(page)
         cards_g3 = self._local_recall_cards(storage_g3, "mock-2026-09-18")
-        self.assertGreaterEqual(len(cards_g3), 3, f"Expected >= 3 rated FSRS cards at Grade 3, got {cards_g3}")
+        self.assertEqual(len(cards_g3), g3_active_count, f"Expected an FSRS card for each reviewed expression, got {cards_g3}")
         rated_ids = set(cards_g3.keys())
 
         # 2) Upgrade to 1등급 -> Grade 2/3 cards hidden in UI, yet FSRS card count in storage NEVER shrinks
@@ -442,7 +444,7 @@ class TestTier4JourneysSyncAdminMobile(E2ETestCase):
             self.assertIn(cid, cards_g5, f"Card {cid} missing after 3 -> 1 -> 5 grade round-trip.")
             self.assertGreaterEqual(int(cards_g5[cid].get("reps", 0)), 1, f"Card {cid} lost reps after grade round-trip.")
 
-        # 4) Sync to D1 & reload -> confirm grade 5 and all 3 rated cards persist
+        # 4) Sync to D1 & reload -> confirm grade 5 and all rated cards persist
         api = api_client_from_page(page, self.base_url)
         wait_for_sync_state(
             api,

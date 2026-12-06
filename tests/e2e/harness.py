@@ -1272,6 +1272,8 @@ def open_vocab_modal(page: Page, timeout_ms: int = 8000) -> Locator:
         return dialog.first
 
     trigger = page.get_by_role("button", name=_RE_VOCAB_TRIGGER)
+    if trigger.count() == 0:
+        trigger = page.get_by_role("button", name=re.compile(r"어휘\s*수준\s*테스트|수준\s*테스트|\d등급", re.I))
     if trigger.count() == 0 or not trigger.first.is_visible():
         raise AssertionError(
             "VocabManagerModal trigger button ('단어장'/'어휘 관리'/'등급') not visible on current screen."

@@ -185,7 +185,7 @@ export default function VocabManagerModal({
         <div className="modal-head">
           <div>
             <span className="label">
-              {passageLabel} · {pipelineName} 체화 파이프라인
+              {passageLabel} · {pipelineName} 체화
             </span>
             <h3>{passageTitle}</h3>
           </div>
@@ -250,7 +250,7 @@ export default function VocabManagerModal({
                 ))}
               </div>
               <p className="grade-note">
-                등급을 올려도 기존 FSRS 기록은 보존되며, 낮추면 기존 복습 우선 후 신규 어휘가 하루 {DAILY_NEW_CAP}개씩 점진 유입됩니다.
+                등급을 바꿔도 복습 기록은 그대로입니다. 등급을 낮추면 복습할 표현을 먼저 보여주고 새 어휘는 하루 최대 {DAILY_NEW_CAP}개씩 들어옵니다.
                 {hiddenByGradeCount > 0 ? ` (현재 등급 밖 ${hiddenByGradeCount}개 숨김)` : ''}
               </p>
             </div>
@@ -295,7 +295,7 @@ export default function VocabManagerModal({
         {tab === 'trash' && (
           <div className="modal-body">
             <div className="trash-head">
-              <span className="label">삭제한 어휘는 FSRS 기록과 함께 보관됩니다 (수동 복구 가능)</span>
+              <span className="label">휴지통의 어휘는 복습 기록과 함께 되살릴 수 있습니다</span>
               {trashedCards.length > 0 && (
                 <button type="button" className="mitem-btn" onClick={onRestoreAll}>
                   <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -381,7 +381,7 @@ export default function VocabManagerModal({
                     <strong>어휘 변형</strong>: 1~{Math.max(4, recommendedGrade)}등급 + 반복 핵심 키워드 전체 반영
                   </li>
                   <li>
-                    등급을 낮출 경우 기존 복습 우선 + 신규 하루 {DAILY_NEW_CAP}개 점진 유입
+                    등급을 낮추면 복습할 표현부터 보여주고 새 어휘는 하루 최대 {DAILY_NEW_CAP}개씩 추가됩니다
                   </li>
                 </ul>
                 <div className="next-row">

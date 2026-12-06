@@ -1492,7 +1492,7 @@ export default function App() {
                 <div>
                   <button className="row" onClick={() => startPractice('arr')}>
                     <span>무작위 배열</span>
-                    <span>섞인 문장을 제 순서로 놓기</span>
+                    <span>지문·소제목별 문장 순서 맞추기</span>
                   </button>
                   <button className="row" onClick={() => startPractice('ttl')}>
                     <span>제목·주장</span>

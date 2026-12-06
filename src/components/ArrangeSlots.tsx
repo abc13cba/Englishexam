@@ -41,8 +41,7 @@ export default function ArrangeSlots({ answers, picked, start, graded, onRemove,
 
   function updateTarget(drag: Drag) {
     const row = document.elementFromPoint(drag.x, drag.y)?.closest<HTMLElement>('[data-arr-position]')
-    if (!row || !listRef.current?.contains(row)) return
-    const to = Number(row.dataset.arrPosition)
+    const to = row && listRef.current?.contains(row) ? Number(row.dataset.arrPosition) : drag.from
     if (to !== drag.to) {
       drag.to = to
       setPreview({ from: drag.from, to })
