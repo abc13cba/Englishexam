@@ -513,7 +513,7 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
         self.assertAlmostEqual(picker.evaluate("strip => strip.scrollLeft"), before + clipped, delta=1)
 
     def test_t2_f10_07_color_theme_and_dark_mobile_dock(self) -> None:
-        """The dock stays black and a manual theme choice survives reloads."""
+        """Dark theme actions stay legible, the dock stays black, and theme choice survives reloads."""
         page = self.new_page(viewport=VIEWPORT_MOBILE_360, is_mobile=True, has_touch=True, color_scheme="dark")
         enter_app_as_guest(page, self.base_url)
         root = page.locator("html")
@@ -521,6 +521,23 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
         self.assertEqual(root.get_attribute("data-theme"), "dark")
         self.assertEqual(toggle.get_attribute("aria-pressed"), "true")
         dark_bg = root.evaluate("node => getComputedStyle(node).backgroundColor")
+        for name in ("복습 시작", "이어 읽기"):
+            contrast = page.get_by_role("button", name=name, exact=True).evaluate(r"""node => {
+                const style = getComputedStyle(node);
+                const luminance = color => {
+                    const channels = color.match(/\d+(?:\.\d+)?/g).slice(0, 3).map(value => {
+                        const component = Number(value) / 255;
+                        return component <= 0.04045
+                            ? component / 12.92
+                            : ((component + 0.055) / 1.055) ** 2.4;
+                    });
+                    return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+                };
+                const text = luminance(style.color);
+                const fill = luminance(style.backgroundColor);
+                return (Math.max(text, fill) + 0.05) / (Math.min(text, fill) + 0.05);
+            }""")
+            self.assertGreaterEqual(contrast, 4.5, f"{name} text contrast in dark mode")
 
         _open_nav_tab(page, "지문")
         dock = page.locator(".dock")
