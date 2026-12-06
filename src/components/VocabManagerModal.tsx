@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { levelTestBank, type LevelTestQuestion } from '../content/generated/index'
 import {
   DAILY_NEW_CAP,
-  focusGrade,
   isCardDue,
   type RecallCard,
   type RecallStyle,
@@ -12,6 +12,7 @@ import type { Passage, VocabGrade } from '../types'
 export type ModalTab = 'active' | 'trash' | 'test'
 
 type TestItem = {
+  id: string
   phrase: string
   meaning: string
   grade: VocabGrade
@@ -34,7 +35,7 @@ type Props = {
   trashedCards: RecallCard[]
   hiddenByGradeCount: number
   progress: AnkiProgress | undefined
-  allPassages: Passage[]
+  allPassages?: Passage[]
   onClose: () => void
   onChangeGrade: (grade: VocabGrade) => void
   onTrashCard: (cardId: string) => void
@@ -66,7 +67,6 @@ export default function VocabManagerModal({
   trashedCards,
   hiddenByGradeCount,
   progress,
-  allPassages,
   onClose,
   onChangeGrade,
   onTrashCard,
@@ -76,54 +76,54 @@ export default function VocabManagerModal({
 }: Props) {
   const [tab, setTab] = useState<ModalTab>(initialTab)
 
-  // Pool grouped by grade 1..5 for adaptive level test
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  // Curated 100-item level test bank grouped by grade 1..5 (20 per grade)
   const testPools = useMemo(() => {
-    const byGrade: Record<VocabGrade, { phrase: string; meaning: string; grade: VocabGrade }[]> = {
+    const byGrade: Record<VocabGrade, LevelTestQuestion[]> = {
       1: [],
       2: [],
       3: [],
       4: [],
       5: [],
     }
-    const seen = new Set<string>()
-    allPassages.forEach((p) => {
-      p.sentences.forEach((s) => {
-        s.focus.forEach((f) => {
-          const key = f.phrase.toLowerCase()
-          if (!f.phrase || !f.meaning || seen.has(key)) return
-          seen.add(key)
-          const g = focusGrade(f)
-          byGrade[g].push({ phrase: f.phrase, meaning: f.meaning, grade: g })
-        })
-      })
+    levelTestBank.forEach((item) => {
+      byGrade[item.grade].push(item)
     })
-    const allMeanings = Array.from(
-      new Set(Object.values(byGrade).flatMap((list) => list.map((x) => x.meaning))),
-    )
-    return { byGrade, allMeanings }
-  }, [allPassages])
+    return byGrade
+  }, [])
 
-  const pickQuestion = (targetGrade: VocabGrade, usedPhrases: Set<string>): TestItem => {
+  const pickQuestion = (targetGrade: VocabGrade, usedIds: Set<string>): TestItem => {
     const order: VocabGrade[] = [
       targetGrade,
       ...GRADES.filter((g) => g !== targetGrade).sort((a, b) => Math.abs(a - targetGrade) - Math.abs(b - targetGrade)),
     ]
-    let chosen: { phrase: string; meaning: string; grade: VocabGrade } | undefined
+    let chosen: LevelTestQuestion | undefined
     for (const g of order) {
-      const avail = testPools.byGrade[g].filter((item) => !usedPhrases.has(item.phrase))
+      const avail = testPools[g].filter((item) => !usedIds.has(item.id))
       if (avail.length > 0) {
         chosen = avail[Math.floor(Math.random() * avail.length)]
         break
       }
     }
     if (!chosen) {
-      const fallback = testPools.byGrade[3][0] ?? { phrase: 'overall', meaning: '전반적인', grade: 4 as VocabGrade }
-      chosen = fallback
+      chosen = testPools[3][0] ?? levelTestBank[0]
     }
-    const distractors = shuffle(testPools.allMeanings.filter((m) => m !== chosen.meaning)).slice(0, 3)
     return {
-      ...chosen,
-      options: shuffle([chosen.meaning, ...distractors]),
+      id: chosen.id,
+      phrase: chosen.phrase,
+      meaning: chosen.answer,
+      grade: chosen.grade,
+      options: shuffle([chosen.answer, ...chosen.distractors]),
     }
   }
 
@@ -145,7 +145,7 @@ export default function VocabManagerModal({
     if (nextHistory.length >= TOTAL_TEST_QUESTIONS) return
 
     const nextUsed = new Set(testUsed)
-    nextUsed.add(testCurrent.phrase)
+    nextUsed.add(testCurrent.id)
     setTestUsed(nextUsed)
 
     const nextGrade = (

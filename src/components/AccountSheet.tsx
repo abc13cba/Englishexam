@@ -1,0 +1,646 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { ApiClientError, apiClient, type AdminUserSummary } from '../lib/apiClient'
+import type { AuthState } from '../lib/authStore'
+import type { SyncStatus, SyncStatusKind } from '../lib/syncEngine'
+import type { ToastKind } from './Toast'
+
+export interface AccountSheetProps {
+  auth: AuthState
+  syncStatus: SyncStatus
+  onClose: () => void
+  onSyncNow: () => Promise<void>
+  onLogout: () => Promise<void>
+  onOpenAuth: () => void
+  onOpenTutorial: () => void
+  onNotify: (kind: ToastKind, message: string) => void
+}
+
+type SheetTab = 'account' | 'admin'
+
+const CUSTOM_CODE_RE = /^[A-Z0-9_-]{4,32}$/
+
+const SYNC_LABELS: Record<SyncStatusKind, string> = {
+  idle: '대기 중',
+  syncing: '동기화 중...',
+  synced: '동기화됨',
+  offline: '오프라인',
+  error: '동기화 오류',
+}
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    // Fallback below
+  }
+  try {
+    if (typeof document === 'undefined') return false
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.setAttribute('readonly', '')
+    ta.style.position = 'fixed'
+    ta.style.opacity = '0'
+    ta.style.pointerEvents = 'none'
+    document.body.appendChild(ta)
+    ta.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(ta)
+    return ok
+  } catch {
+    return false
+  }
+}
+
+function formatTimestamp(iso: string | null): string {
+  if (!iso) return '기록 없음'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '기록 없음'
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  const hour = String(date.getHours()).padStart(2, '0')
+  const min = String(date.getMinutes()).padStart(2, '0')
+  return `${month}.${day} ${hour}:${min}`
+}
+
+function extractErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof ApiClientError) {
+    if (err.isNetworkError) return '네트워크에 연결할 수 없습니다.'
+    return err.message || fallback
+  }
+  if (err instanceof Error && err.message) return err.message
+  return fallback
+}
+
+export function AccountSheet({
+  auth,
+  syncStatus,
+  onClose,
+  onSyncNow,
+  onLogout,
+  onOpenAuth,
+  onOpenTutorial,
+  onNotify,
+}: AccountSheetProps) {
+  const isAuthenticated = auth.mode === 'authenticated' && auth.user !== null
+  const isAdmin = isAuthenticated && auth.user?.role === 'admin'
+
+  const [tab, setTab] = useState<SheetTab>('account')
+  const [syncingManual, setSyncingManual] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
+
+  // Change password state
+  const [pwOpen, setPwOpen] = useState(false)
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [pwError, setPwError] = useState<string | null>(null)
+  const [pwSubmitting, setPwSubmitting] = useState(false)
+
+  // Admin panel state
+  const [adminLoading, setAdminLoading] = useState(false)
+  const [adminError, setAdminError] = useState<string | null>(null)
+  const [adminUsers, setAdminUsers] = useState<AdminUserSummary[]>([])
+  const [inviteCode, setInviteCode] = useState<string>('')
+  const [customCode, setCustomCode] = useState('')
+  const [rotatingCode, setRotatingCode] = useState(false)
+  const [resetTargetId, setResetTargetId] = useState<string | null>(null)
+  const [resetPasswordVal, setResetPasswordVal] = useState('')
+  const [busyUserId, setBusyUserId] = useState<string | null>(null)
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  const loadAdminData = useCallback(async () => {
+    if (!isAdmin) return
+    setAdminLoading(true)
+    setAdminError(null)
+    try {
+      const res = await apiClient.adminListUsers()
+      setAdminUsers(res.users)
+      setInviteCode(res.inviteCode)
+    } catch (err) {
+      setAdminError(extractErrorMessage(err, '관리자 정보를 불러오지 못했습니다.'))
+    } finally {
+      setAdminLoading(false)
+    }
+  }, [isAdmin])
+
+  useEffect(() => {
+    if (isAdmin && tab === 'admin') {
+      void loadAdminData()
+    }
+  }, [isAdmin, tab, loadAdminData])
+
+  const handleCopyCode = async (code: string) => {
+    const ok = await copyTextToClipboard(code)
+    if (ok) {
+      onNotify('success', '초대코드를 복사했습니다.')
+    } else {
+      onNotify('warn', `복사에 실패했습니다. 직접 복사해 주세요: ${code}`)
+    }
+  }
+
+  const handleSyncNow = async () => {
+    if (syncingManual || syncStatus.kind === 'syncing') return
+    setSyncingManual(true)
+    try {
+      await onSyncNow()
+    } finally {
+      setSyncingManual(false)
+    }
+  }
+
+  const handleLogout = async () => {
+    if (loggingOut) return
+    setLoggingOut(true)
+    try {
+      await onLogout()
+      onClose()
+    } finally {
+      setLoggingOut(false)
+    }
+  }
+
+  const handleChangePassword = async (e: FormEvent) => {
+    e.preventDefault()
+    if (pwSubmitting) return
+    if (currentPassword.length < 1) {
+      setPwError('현재 비밀번호를 입력해 주세요.')
+      return
+    }
+    if (newPassword.length < 4 || newPassword.length > 128) {
+      setPwError('새 비밀번호(또는 PIN)는 4자 이상 입력해 주세요.')
+      return
+    }
+    if (newPassword !== confirmPassword) {
+      setPwError('새 비밀번호가 서로 일치하지 않습니다.')
+      return
+    }
+    setPwError(null)
+    setPwSubmitting(true)
+    try {
+      await apiClient.changePassword({ currentPassword, newPassword })
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
+      setPwOpen(false)
+      onNotify('success', '비밀번호를 변경했습니다.')
+    } catch (err) {
+      setPwError(extractErrorMessage(err, '비밀번호 변경에 실패했습니다.'))
+    } finally {
+      setPwSubmitting(false)
+    }
+  }
+
+  const handleRotateRandom = async () => {
+    if (rotatingCode) return
+    setRotatingCode(true)
+    try {
+      const res = await apiClient.adminRotateInviteCode({})
+      setInviteCode(res.inviteCode)
+      onNotify('success', `새 초대코드가 발급되었습니다: ${res.inviteCode}`)
+    } catch (err) {
+      onNotify('error', extractErrorMessage(err, '초대코드 재발급에 실패했습니다.'))
+    } finally {
+      setRotatingCode(false)
+    }
+  }
+
+  const handleSetCustomCode = async (e: FormEvent) => {
+    e.preventDefault()
+    if (rotatingCode) return
+    const cleaned = customCode.trim().toUpperCase()
+    if (!CUSTOM_CODE_RE.test(cleaned)) {
+      onNotify('warn', '초대코드는 4~32자의 영문 대문자, 숫자, _, - 만 사용할 수 있습니다.')
+      return
+    }
+    setRotatingCode(true)
+    try {
+      const res = await apiClient.adminRotateInviteCode({ customCode: cleaned })
+      setInviteCode(res.inviteCode)
+      setCustomCode('')
+      onNotify('success', `초대코드를 ${res.inviteCode}(으)로 변경했습니다.`)
+    } catch (err) {
+      onNotify('error', extractErrorMessage(err, '초대코드 변경에 실패했습니다.'))
+    } finally {
+      setRotatingCode(false)
+    }
+  }
+
+  const handleAdminResetPassword = async (user: AdminUserSummary) => {
+    if (busyUserId) return
+    if (resetPasswordVal.length < 4 || resetPasswordVal.length > 128) {
+      onNotify('warn', '새 비밀번호는 4자 이상 입력해 주세요.')
+      return
+    }
+    setBusyUserId(user.id)
+    try {
+      await apiClient.adminResetPassword({ userId: user.id, newPassword: resetPasswordVal })
+      setResetTargetId(null)
+      setResetPasswordVal('')
+      onNotify('success', `${user.displayName}님의 비밀번호를 재설정했습니다.`)
+    } catch (err) {
+      onNotify('error', extractErrorMessage(err, '비밀번호 재설정에 실패했습니다.'))
+    } finally {
+      setBusyUserId(null)
+    }
+  }
+
+  const handleToggleDisabled = async (user: AdminUserSummary) => {
+    if (busyUserId || user.id === auth.user?.id) return
+    setBusyUserId(user.id)
+    try {
+      const res = await apiClient.adminUpdateUser(user.id, { disabled: !user.disabled })
+      setAdminUsers((prev) => prev.map((item) => (item.id === user.id ? res.user : item)))
+      onNotify(
+        'success',
+        res.user.disabled
+          ? `${res.user.displayName}님 계정을 비활성화했습니다.`
+          : `${res.user.displayName}님 계정을 다시 활성화했습니다.`,
+      )
+    } catch (err) {
+      onNotify('error', extractErrorMessage(err, '계정 상태 변경에 실패했습니다.'))
+    } finally {
+      setBusyUserId(null)
+    }
+  }
+
+  return (
+    <div
+      className="modal-backdrop sheet-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="계정 및 동기화 설정"
+      onClick={onClose}
+    >
+      <div className="modal-box account-sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <div>
+            <span className="label">계정 · 클라우드 동기화</span>
+            <h3>{isAuthenticated ? auth.user?.displayName : '게스트 모드'}</h3>
+          </div>
+          <button type="button" className="sel-close" aria-label="닫기" onClick={onClose}>
+            ✕
+          </button>
+        </div>
+
+        {isAdmin && (
+          <div className="modal-tabs" role="tablist" aria-label="계정 메뉴">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'account'}
+              className={tab === 'account' ? 'on' : ''}
+              onClick={() => setTab('account')}
+            >
+              내 계정
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'admin'}
+              className={tab === 'admin' ? 'on' : ''}
+              onClick={() => setTab('admin')}
+            >
+              관리자
+            </button>
+          </div>
+        )}
+
+        {!isAuthenticated ? (
+          <div className="modal-body">
+            <div className="sheet-section">
+              <div className="account-profile">
+                <div>
+                  <div className="account-name">로컬 전용 학습 중</div>
+                  <p className="grade-note">
+                    현재 이 기기의 브라우저에만 학습 기록이 저장됩니다. 초대코드로 로그인하면 여러 기기에서 FSRS 복습 기록과 설정을 자동으로 동기화할 수 있습니다.
+                  </p>
+                </div>
+              </div>
+              <div className="sheet-actions">
+                <button
+                  type="button"
+                  className="next vsubmit"
+                  onClick={() => {
+                    onClose()
+                    onOpenAuth()
+                  }}
+                >
+                  로그인 / 회원가입
+                </button>
+                <button
+                  type="button"
+                  className="next ghost"
+                  onClick={() => {
+                    onClose()
+                    onOpenTutorial()
+                  }}
+                >
+                  튜토리얼 다시보기
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : tab === 'account' ? (
+          <div className="modal-body">
+            <div className="sheet-section">
+              <div className="account-profile">
+                <div className="account-id-block">
+                  <div className="account-name-row">
+                    <strong className="account-name">{auth.user?.displayName}</strong>
+                    <span className="gbadge">{auth.user?.role === 'admin' ? '관리자' : '멤버'}</span>
+                  </div>
+                  <span className="account-handle">@{auth.user?.username}</span>
+                </div>
+              </div>
+            </div>
+
+            {auth.bootstrapInviteCode && (
+              <div className="sheet-section invite-box highlight">
+                <div className="invite-head">
+                  <span className="label">초기 관리자 그룹 초대코드</span>
+                  <button
+                    type="button"
+                    className="mitem-btn primary"
+                    onClick={() => handleCopyCode(auth.bootstrapInviteCode!)}
+                  >
+                    복사
+                  </button>
+                </div>
+                <div className="invite-code num">{auth.bootstrapInviteCode}</div>
+                <p className="grade-note">
+                  함께 공부할 멤버에게 이 코드를 공유하세요. 관리자 탭에서 언제든 재발급하거나 변경할 수 있습니다.
+                </p>
+              </div>
+            )}
+
+            <div className="sheet-section">
+              <div className="sync-row">
+                <div className="sync-info">
+                  <div className="sync-status-line">
+                    <span className={`sync-dot ${syncStatus.kind}`} aria-hidden="true" />
+                    <strong>{SYNC_LABELS[syncStatus.kind]}</strong>
+                    {syncStatus.pending && syncStatus.kind !== 'syncing' && (
+                      <span className="sdot new">변경사항 대기</span>
+                    )}
+                  </div>
+                  <div className="sync-meta num">
+                    최근 동기화: {formatTimestamp(syncStatus.lastSyncedAt)}
+                  </div>
+                  {syncStatus.lastError && syncStatus.kind === 'error' && (
+                    <div className="sync-err">{syncStatus.lastError}</div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="mitem-btn primary"
+                  disabled={syncingManual || syncStatus.kind === 'syncing'}
+                  onClick={handleSyncNow}
+                >
+                  {syncingManual || syncStatus.kind === 'syncing' ? '동기화 중...' : '지금 동기화'}
+                </button>
+              </div>
+            </div>
+
+            <div className="sheet-section">
+              <div className="sheet-menu">
+                <button
+                  type="button"
+                  className="mitem-btn"
+                  onClick={() => {
+                    onClose()
+                    onOpenTutorial()
+                  }}
+                >
+                  튜토리얼 다시보기
+                </button>
+                <button
+                  type="button"
+                  className="mitem-btn"
+                  onClick={() => {
+                    setPwOpen((prev) => !prev)
+                    setPwError(null)
+                  }}
+                >
+                  {pwOpen ? '비밀번호 변경 닫기' : '비밀번호 변경'}
+                </button>
+                <button
+                  type="button"
+                  className="mitem-btn danger"
+                  disabled={loggingOut}
+                  onClick={handleLogout}
+                >
+                  {loggingOut ? '로그아웃 중...' : '로그아웃'}
+                </button>
+              </div>
+
+              {pwOpen && (
+                <form className="auth-form pw-form" onSubmit={handleChangePassword} noValidate>
+                  <div className="auth-field">
+                    <label className="label" htmlFor="pw-current">
+                      현재 비밀번호
+                    </label>
+                    <input
+                      id="pw-current"
+                      type="password"
+                      className="sel-input auth-input"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      autoComplete="current-password"
+                      disabled={pwSubmitting}
+                    />
+                  </div>
+                  <div className="auth-field">
+                    <label className="label" htmlFor="pw-new">
+                      새 비밀번호 / PIN (4자 이상)
+                    </label>
+                    <input
+                      id="pw-new"
+                      type="password"
+                      className="sel-input auth-input"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      autoComplete="new-password"
+                      disabled={pwSubmitting}
+                    />
+                  </div>
+                  <div className="auth-field">
+                    <label className="label" htmlFor="pw-confirm">
+                      새 비밀번호 확인
+                    </label>
+                    <input
+                      id="pw-confirm"
+                      type="password"
+                      className="sel-input auth-input"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      autoComplete="new-password"
+                      disabled={pwSubmitting}
+                    />
+                  </div>
+                  {pwError && (
+                    <div className="auth-err" role="alert">
+                      {pwError}
+                    </div>
+                  )}
+                  <button type="submit" className="next vsubmit" disabled={pwSubmitting}>
+                    {pwSubmitting ? '변경 중...' : '비밀번호 저장'}
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="modal-body">
+            <div className="sheet-section invite-box">
+              <div className="invite-head">
+                <span className="label">그룹 초대코드</span>
+                <div className="mitem-actions">
+                  <button
+                    type="button"
+                    className="mitem-btn primary"
+                    disabled={!inviteCode}
+                    onClick={() => handleCopyCode(inviteCode)}
+                  >
+                    복사
+                  </button>
+                  <button
+                    type="button"
+                    className="mitem-btn"
+                    disabled={rotatingCode}
+                    onClick={handleRotateRandom}
+                  >
+                    {rotatingCode ? '변경 중...' : '랜덤 재발급'}
+                  </button>
+                </div>
+              </div>
+              <div className="invite-code num">{inviteCode || (adminLoading ? '불러오는 중...' : '—')}</div>
+              <form className="invite-custom-form" onSubmit={handleSetCustomCode}>
+                <input
+                  type="text"
+                  className="sel-input auth-input auth-code-input"
+                  value={customCode}
+                  onChange={(e) => setCustomCode(e.target.value.toUpperCase())}
+                  placeholder="직접 지정 (영문 대문자·숫자 4~32자)"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  disabled={rotatingCode}
+                />
+                <button type="submit" className="mitem-btn primary" disabled={rotatingCode || !customCode.trim()}>
+                  코드 변경
+                </button>
+              </form>
+            </div>
+
+            <div className="sheet-section">
+              <div className="trash-head">
+                <span className="label num">그룹 멤버 ({adminUsers.length}명)</span>
+                <button
+                  type="button"
+                  className="mitem-btn"
+                  disabled={adminLoading}
+                  onClick={() => void loadAdminData()}
+                >
+                  {adminLoading ? '새로고침...' : '새로고침'}
+                </button>
+              </div>
+
+              {adminError && (
+                <div className="auth-err" role="alert">
+                  {adminError}
+                </div>
+              )}
+
+              {!adminLoading && adminUsers.length === 0 && !adminError ? (
+                <p className="modal-empty">등록된 멤버가 없습니다.</p>
+              ) : (
+                <div className="mlist">
+                  {adminUsers.map((u) => {
+                    const isSelf = u.id === auth.user?.id
+                    const isResetting = resetTargetId === u.id
+                    const isBusy = busyUserId === u.id
+                    return (
+                      <div key={u.id} className="mitem admin-user-item">
+                        <div className="admin-user-top">
+                          <div className="mitem-main">
+                            <div className="mitem-phrase">
+                              <strong>{u.displayName}</strong>
+                              <span className="mitem-s">@{u.username}</span>
+                              <span className="gbadge">{u.role === 'admin' ? '관리자' : '멤버'}</span>
+                              {u.disabled && <span className="sdot due">비활성</span>}
+                            </div>
+                            <div className="mitem-mean num">
+                              최근 로그인 {formatTimestamp(u.lastLoginAt)} · 동기화 {formatTimestamp(u.syncedAt)}
+                            </div>
+                          </div>
+                          <div className="mitem-actions">
+                            <button
+                              type="button"
+                              className="mitem-btn"
+                              disabled={isBusy}
+                              onClick={() => {
+                                setResetTargetId(isResetting ? null : u.id)
+                                setResetPasswordVal('')
+                              }}
+                            >
+                              {isResetting ? '취소' : '비번 초기화'}
+                            </button>
+                            <button
+                              type="button"
+                              className={`mitem-btn ${u.disabled ? 'primary' : 'danger'}`}
+                              disabled={isSelf || isBusy}
+                              title={isSelf ? '본인 계정은 비활성화할 수 없습니다' : undefined}
+                              onClick={() => void handleToggleDisabled(u)}
+                            >
+                              {u.disabled ? '활성화' : '비활성화'}
+                            </button>
+                          </div>
+                        </div>
+
+                        {isResetting && (
+                          <div className="admin-reset-row">
+                            <input
+                              type="password"
+                              className="sel-input auth-input"
+                              value={resetPasswordVal}
+                              onChange={(e) => setResetPasswordVal(e.target.value)}
+                              placeholder="새 비밀번호 (4자 이상)"
+                              disabled={isBusy}
+                            />
+                            <button
+                              type="button"
+                              className="mitem-btn primary"
+                              disabled={isBusy || resetPasswordVal.length < 4}
+                              onClick={() => void handleAdminResetPassword(u)}
+                            >
+                              {isBusy ? '저장 중...' : '저장'}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export default AccountSheet

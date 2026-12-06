@@ -1,9 +1,23 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import AccountSheet from './components/AccountSheet'
+import AuthScreen from './components/AuthScreen'
+import ToastContainer, { type ToastItem, type ToastKind } from './components/Toast'
+import TutorialModal, { CURRENT_TUTORIAL_VERSION } from './components/TutorialModal'
 import VocabManagerModal, { type ModalTab } from './components/VocabManagerModal'
+import {
+  allVocabTransforms,
+  titleBankMock,
+  titleBankTextbook,
+  type TitleOption,
+  type TitleQuestion,
+  type TitleStyle,
+  type TransformKind,
+  type TrapType,
+} from './content/generated/index'
 import { mock2026SepG2Passages } from './content/mock2026SepG2'
 import { textbookNeungyul2Passages } from './content/textbookNeungyul2'
-import { textbookVocabTransforms } from './content/textbookVocabTransforms'
-import { vocabTransforms, type TransformKind, type VocabTransformEntry } from './content/vocabTransforms'
+import type { AuthUser, UiPrefs } from './lib/apiClient'
+import { authStore, getActiveOwnerId } from './lib/authStore'
 import {
   buildAllPassageRecallCards,
   buildRecallCards,
@@ -17,20 +31,28 @@ import {
   pickNextVocabSectionIndex,
   ratePipelineCard,
   readArrangeProgress,
+  readDailyActivity,
   readDailyNewCounts,
   readPipelineCustomFocus,
   readPipelineTrash,
   readRecallProgress,
+  readSeenTitleIds,
   readTitleProgress,
+  readTutorialSeenVersion,
+  readUiPrefs,
   readUserGrade,
   readVocabProgress,
+  recordDailyActivity,
   titlePipelineOf,
   writeArrangeProgress,
   writeDailyNewCounts,
   writePipelineCustomFocus,
   writePipelineTrash,
   writeRecallProgress,
+  writeSeenTitleIds,
   writeTitleProgress,
+  writeTutorialSeenVersion,
+  writeUiPrefs,
   writeUserGrade,
   writeVocabProgress,
   type CustomFocusUnit,
@@ -39,6 +61,7 @@ import {
   type TitleLang,
 } from './lib/fsrsPipelines'
 import type { AnkiProgress, RatingLabel } from './lib/fsrsScheduler'
+import { createSyncEngine } from './lib/syncEngine'
 import type { Passage, SourceType, VocabGrade } from './types'
 
 type Page = 'home' | 'passage' | 'practice'
@@ -62,13 +85,16 @@ type ArrQuestion = {
 
 type TtlOption = {
   key: string
-  en: string
-  ko: string
-  correct: boolean
+  text: string
+  isCorrect: boolean
+  trapType?: TrapType
+  reason: string
 }
 
 type TtlQuestion = {
+  questionId: string | null
   passageIndex: number
+  style: TitleStyle
   options: TtlOption[]
   picked: string | null
 }
@@ -92,25 +118,35 @@ type VocQuestion = {
   submitted: boolean
 }
 
-const ALL_VOCAB_TRANSFORMS: Record<string, VocabTransformEntry> = {
-  ...vocabTransforms,
-  ...textbookVocabTransforms,
-}
+const syncCallbackHolder: {
+  onSnapshotApplied?: () => void
+  onUnauthorized?: () => void
+} = {}
 
-const OWNER_ID = 'local'
-const ACTIVITY_KEY = 'readon-daily-activity'
-const LAST_PASSAGE_KEY = 'readon-last-passage'
-const SOURCE_KEY = 'readon-source'
-const RECALL_STYLE_KEY = 'readon-recall-style'
-const LAYOUT_KEY = 'readon-sheet-layout'
-const GROUPING_KEY = 'readon-sheet-grouping'
-const TITLE_LANG_KEY = 'readon-title-lang'
+const appSyncEngine = createSyncEngine({
+  onSnapshotApplied: () => syncCallbackHolder.onSnapshotApplied?.(),
+  onUnauthorized: () => syncCallbackHolder.onUnauthorized?.(),
+})
+
 const RATING_LABELS: RatingLabel[] = ['다시', '어려움', '보통', '쉬움']
 
 const TRANSFORM_LABEL: Record<TransformKind, string> = {
   syn: '유의어',
   ant: '반의어',
   skew: '꼬인어',
+}
+
+const TITLE_PROMPT_BY_STYLE: Record<TitleStyle, string> = {
+  title: '이 지문의 제목으로 가장 적절한 것은?',
+  claim: '이 지문의 필자의 주장으로 가장 적절한 것은?',
+  gist: '이 지문의 요지로 가장 적절한 것은?',
+}
+
+const TRAP_BADGE_LABEL: Record<TrapType, string> = {
+  'too-narrow': '지엽적 함정',
+  'too-broad': '과도한 일반화',
+  'polarity-flip': '극성 반전',
+  'topic-drift': '주제 이탈',
 }
 
 function todayKey(date = new Date()) {
@@ -120,22 +156,17 @@ function todayKey(date = new Date()) {
   return `${y}-${m}-${d}`
 }
 
-function readActivity(): Record<string, number> {
-  try {
-    const raw = JSON.parse(localStorage.getItem(ACTIVITY_KEY) ?? '{}') as unknown
-    if (raw && typeof raw === 'object') return raw as Record<string, number>
-  } catch {
-    // Ignore malformed local activity cache.
-  }
-  return {}
-}
-
-function recordActivity(delta = 1): Record<string, number> {
-  const next = { ...readActivity() }
-  const key = todayKey()
-  next[key] = (next[key] ?? 0) + delta
-  localStorage.setItem(ACTIVITY_KEY, JSON.stringify(next))
-  return next
+function loadAllRecallProgress(
+  targetOwnerId: string,
+  passages: Passage[],
+): Record<RecallStyle, Record<string, AnkiProgress>> {
+  const meaning: Record<string, AnkiProgress> = {}
+  const cloze: Record<string, AnkiProgress> = {}
+  passages.forEach((p) => {
+    meaning[p.id] = readRecallProgress('meaning', targetOwnerId, p.id)
+    cloze[p.id] = readRecallProgress('cloze', targetOwnerId, p.id)
+  })
+  return { meaning, cloze }
 }
 
 function passageNo(passage: Passage) {
@@ -173,34 +204,57 @@ function buildArrQuestion(
 }
 
 function buildTtlQuestion(
+  source: SourceType,
   passages: Passage[],
   lang: TitleLang,
   progress: AnkiProgress,
-  excludeIndex?: number,
+  seenTitleIds: string[],
+  options?: { excludePassageIndex?: number; excludeQuestionId?: string | null },
 ): TtlQuestion {
-  const passageIndex = pickNextTitleIndex(lang, passages, progress, excludeIndex)
-  const target = passages[passageIndex]
-  const correctOpt: TtlOption = {
-    key: `correct:${target.id}`,
-    en: target.title,
-    ko: target.topic,
-    correct: true,
+  const passageIndex = pickNextTitleIndex(lang, passages, progress, options?.excludePassageIndex)
+  const target = passages[passageIndex] ?? passages[0]
+  const bank: TitleQuestion[] = source === '교과서' ? titleBankTextbook : titleBankMock
+  const candidates = bank.filter((q) => q.passageId === target.id && q.lang === lang)
+
+  if (candidates.length > 0) {
+    const seenSet = new Set(seenTitleIds)
+    const unseen = candidates.filter((q) => !seenSet.has(q.id))
+    let pool = unseen.length > 0 ? unseen : candidates
+    if (options?.excludeQuestionId && pool.length > 1) {
+      const filtered = pool.filter((q) => q.id !== options.excludeQuestionId)
+      if (filtered.length > 0) pool = filtered
+    }
+    const chosen = pool[Math.floor(Math.random() * pool.length)]
+    const shuffledOptions: TtlOption[] = shuffle(
+      chosen.options.map((opt: TitleOption, idx: number) => ({
+        key: `${chosen.id}:opt:${idx}`,
+        text: opt.text,
+        isCorrect: opt.isCorrect,
+        trapType: opt.trapType,
+        reason: opt.reason,
+      })),
+    )
+    return {
+      questionId: chosen.id,
+      passageIndex,
+      style: chosen.style,
+      options: shuffledOptions,
+      picked: null,
+    }
   }
 
-  const distractorPool: TtlOption[] = []
-  passages.forEach((p, idx) => {
-    if (idx !== passageIndex) {
-      distractorPool.push({ key: `other:${p.id}`, en: p.title, ko: p.topic, correct: false })
-    }
-  })
-  ;(target.distractorTitles ?? []).forEach((d, idx) => {
-    distractorPool.push({ key: `dist:${target.id}:${idx}`, en: d.en, ko: d.ko, correct: false })
-  })
-
-  const distractors = shuffle(distractorPool).slice(0, 4)
   return {
+    questionId: null,
     passageIndex,
-    options: shuffle([correctOpt, ...distractors]),
+    style: 'title',
+    options: [
+      {
+        key: `correct:${target.id}`,
+        text: lang === 'en' ? target.title : target.topic,
+        isCorrect: true,
+        reason: '지문 전체의 핵심 주제를 정확히 담고 있습니다.',
+      },
+    ],
     picked: null,
   }
 }
@@ -259,7 +313,7 @@ function buildVocQuestion(
         f.phrase &&
         sentence.en.includes(f.phrase) &&
         isTransformEligible(f, userGrade) &&
-        Boolean(ALL_VOCAB_TRANSFORMS[`${section.passageId}:${globalIdx}:${f.phrase}`]),
+        Boolean(allVocabTransforms[`${section.passageId}:${globalIdx}:${f.phrase}`]),
     )
     if (candidates.length === 0) return
     const chosen = candidates[Math.floor(Math.random() * candidates.length)]
@@ -276,7 +330,7 @@ function buildVocQuestion(
   const wrongIndices = new Set(shuffle(rawSlots.map((_, i) => i)).slice(0, wrongCount))
 
   const slots: VocSlot[] = rawSlots.map((slot, idx) => {
-    const entry = ALL_VOCAB_TRANSFORMS[slot.key]
+    const entry = allVocabTransforms[slot.key]
     const kind: TransformKind = wrongIndices.has(idx) ? (Math.random() < 0.6 ? 'ant' : 'skew') : 'syn'
     const pool = entry[kind]
     const displayPhrase = pool[Math.floor(Math.random() * pool.length)]
@@ -323,9 +377,63 @@ function renderPhraseParts(sentence: string, phrase: string, mode: 'plain' | 'ma
 export default function App() {
   const allPassages = useMemo(() => [...mock2026SepG2Passages, ...textbookNeungyul2Passages], [])
 
+  // Auth & Sync subscriptions
+  const auth = useSyncExternalStore(authStore.subscribe, authStore.getSnapshot)
+  const ownerId = getActiveOwnerId(auth)
+  const syncStatus = useSyncExternalStore(appSyncEngine.subscribe, appSyncEngine.getStatus)
+
+  // Modal / overlay states
+  const [authScreenOpen, setAuthScreenOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
+  const [tutorialOpen, setTutorialOpen] = useState(false)
+  const [tutorialSeenVersion, setTutorialSeenVersion] = useState<number>(() => readTutorialSeenVersion(ownerId))
+  const [toasts, setToasts] = useState<ToastItem[]>([])
+  const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
+
+  const dismissToast = useCallback((id: string) => {
+    const timer = toastTimersRef.current.get(id)
+    if (timer) {
+      clearTimeout(timer)
+      toastTimersRef.current.delete(id)
+    }
+    setToasts((prev) => prev.filter((t) => t.id !== id))
+  }, [])
+
+  const pushToast = useCallback(
+    (kind: ToastKind, message: string) => {
+      const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+      setToasts((prev) => [...prev.slice(-3), { id, kind, message }])
+      const timer = setTimeout(() => {
+        toastTimersRef.current.delete(id)
+        setToasts((prev) => prev.filter((t) => t.id !== id))
+      }, 3800)
+      toastTimersRef.current.set(id, timer)
+    },
+    [],
+  )
+
+  useEffect(() => {
+    const timers = toastTimersRef.current
+    return () => {
+      timers.forEach((t) => clearTimeout(t))
+      timers.clear()
+    }
+  }, [])
+
+  const scheduleSyncForOwner = useCallback(
+    (targetOwnerId: string) => {
+      if (auth.mode === 'authenticated' && targetOwnerId !== 'local') {
+        appSyncEngine.scheduleSync(targetOwnerId)
+      }
+    },
+    [auth.mode],
+  )
+
+  const initialPrefs = useMemo(() => readUiPrefs(ownerId), []) // eslint-disable-line react-hooks/exhaustive-deps
+
   const [page, setPage] = useState<Page>('home')
   const [source, setSource] = useState<SourceType>(() =>
-    localStorage.getItem(SOURCE_KEY) === '교과서' ? '교과서' : '모의고사',
+    initialPrefs.source === '교과서' ? '교과서' : '모의고사',
   )
 
   const sourcePassages = useMemo(
@@ -338,7 +446,7 @@ export default function App() {
   )
 
   const [activePassageId, setActivePassageId] = useState<string>(() => {
-    const saved = localStorage.getItem(LAST_PASSAGE_KEY)
+    const saved = initialPrefs.lastPassageId
     if (saved && allPassages.some((p) => p.id === saved)) return saved
     return mock2026SepG2Passages[0].id
   })
@@ -354,22 +462,12 @@ export default function App() {
   )
 
   const [layout, setLayout] = useState<SheetLayout>(() =>
-    localStorage.getItem(LAYOUT_KEY) === 'tb' ? 'tb' : 'lr',
+    initialPrefs.layout === 'tb' ? 'tb' : 'lr',
   )
   const [grouping, setGrouping] = useState<SheetGrouping>(() =>
-    localStorage.getItem(GROUPING_KEY) === 'separate' ? 'separate' : 'paired',
+    initialPrefs.grouping === 'separate' ? 'separate' : 'paired',
   )
-  const [showNumbers, setShowNumbers] = useState(true)
-
-  const updateLayout = (next: SheetLayout) => {
-    setLayout(next)
-    localStorage.setItem(LAYOUT_KEY, next)
-  }
-
-  const updateGrouping = (next: SheetGrouping) => {
-    setGrouping(next)
-    localStorage.setItem(GROUPING_KEY, next)
-  }
+  const [showNumbers, setShowNumbers] = useState<boolean>(() => initialPrefs.showNumbers ?? true)
 
   // Audio playback
   const [audioPlaying, setAudioPlaying] = useState(false)
@@ -377,56 +475,51 @@ export default function App() {
   const audioActiveRef = useRef(false)
 
   // Vocab grade (1~5등급) + Modal state (어휘 목록 / 휴지통 / 수준 테스트)
-  const [userGrade, setUserGrade] = useState<VocabGrade>(() => readUserGrade())
+  const [userGrade, setUserGrade] = useState<VocabGrade>(() => readUserGrade(ownerId))
   const [modalTab, setModalTab] = useState<ModalTab | null>(null)
 
   // Recall mode (2 completely independent pipelines: meaning vs cloze)
   const [recallMode, setRecallMode] = useState(false)
   const [recallStyle, setRecallStyle] = useState<RecallStyle>(() =>
-    localStorage.getItem(RECALL_STYLE_KEY) === 'cloze' ? 'cloze' : 'meaning',
+    initialPrefs.recallStyle === 'cloze' ? 'cloze' : 'meaning',
   )
   const [recallCursor, setRecallCursor] = useState(0)
   const [revealed, setRevealed] = useState(false)
 
-  const [recallProgress, setRecallProgress] = useState<Record<RecallStyle, Record<string, AnkiProgress>>>(() => {
-    const meaning: Record<string, AnkiProgress> = {}
-    const cloze: Record<string, AnkiProgress> = {}
-    allPassages.forEach((p) => {
-      meaning[p.id] = readRecallProgress('meaning', OWNER_ID, p.id)
-      cloze[p.id] = readRecallProgress('cloze', OWNER_ID, p.id)
-    })
-    return { meaning, cloze }
-  })
+  const [recallProgress, setRecallProgress] = useState<Record<RecallStyle, Record<string, AnkiProgress>>>(() =>
+    loadAllRecallProgress(ownerId, allPassages),
+  )
 
   const [customFocus, setCustomFocus] = useState<Record<RecallStyle, Record<string, CustomFocusUnit[]>>>(() => ({
-    meaning: readPipelineCustomFocus('meaning'),
-    cloze: readPipelineCustomFocus('cloze'),
+    meaning: readPipelineCustomFocus('meaning', ownerId),
+    cloze: readPipelineCustomFocus('cloze', ownerId),
   }))
 
   const [trashByStyle, setTrashByStyle] = useState<Record<RecallStyle, Record<string, string[]>>>(() => ({
-    meaning: readPipelineTrash('meaning'),
-    cloze: readPipelineTrash('cloze'),
+    meaning: readPipelineTrash('meaning', ownerId),
+    cloze: readPipelineTrash('cloze', ownerId),
   }))
 
   const [dailyNewByStyle, setDailyNewByStyle] = useState<Record<RecallStyle, Record<string, number>>>(() => ({
-    meaning: readDailyNewCounts('meaning'),
-    cloze: readDailyNewCounts('cloze'),
+    meaning: readDailyNewCounts('meaning', ownerId),
+    cloze: readDailyNewCounts('cloze', ownerId),
   }))
 
   // Title practice (2 completely independent FSRS pipelines: en vs ko)
   const [titleLang, setTitleLang] = useState<TitleLang>(() =>
-    localStorage.getItem(TITLE_LANG_KEY) === 'ko' ? 'ko' : 'en',
+    initialPrefs.titleLang === 'ko' ? 'ko' : 'en',
   )
   const [titleProgress, setTitleProgress] = useState<Record<TitleLang, AnkiProgress>>(() => ({
-    en: readTitleProgress('en', OWNER_ID),
-    ko: readTitleProgress('ko', OWNER_ID),
+    en: readTitleProgress('en', ownerId),
+    ko: readTitleProgress('ko', ownerId),
   }))
+  const [seenTitleIds, setSeenTitleIds] = useState<string[]>(() => readSeenTitleIds(ownerId))
 
   // Vocab transformation & arrangement practice (independent FSRS pipelines)
-  const [vocabProgress, setVocabProgress] = useState<AnkiProgress>(() => readVocabProgress(OWNER_ID))
-  const [arrangeProgress, setArrangeProgress] = useState<AnkiProgress>(() => readArrangeProgress(OWNER_ID))
+  const [vocabProgress, setVocabProgress] = useState<AnkiProgress>(() => readVocabProgress(ownerId))
+  const [arrangeProgress, setArrangeProgress] = useState<AnkiProgress>(() => readArrangeProgress(ownerId))
 
-  const [activity, setActivity] = useState<Record<string, number>>(() => readActivity())
+  const [activity, setActivity] = useState<Record<string, number>>(() => readDailyActivity(ownerId))
   const [pendingSelection, setPendingSelection] = useState<PendingSelection | null>(null)
   const [pendingMeaning, setPendingMeaning] = useState('')
   const [pendingTarget, setPendingTarget] = useState<RecallStyle>(recallStyle)
@@ -436,11 +529,241 @@ export default function App() {
   const [practiceFilter, setPracticeFilter] = useState<PracticeFilter>('all')
   const [arrQ, setArrQ] = useState<ArrQuestion>(() => buildArrQuestion(sourceSections, arrangeProgress))
   const [ttlQ, setTtlQ] = useState<TtlQuestion>(() =>
-    buildTtlQuestion(sourcePassages, titleLang, titleProgress[titleLang]),
+    buildTtlQuestion(source, sourcePassages, titleLang, titleProgress[titleLang], seenTitleIds),
   )
   const [vocQ, setVocQ] = useState<VocQuestion>(() =>
     buildVocQuestion(sourceSections, vocabProgress, userGrade),
   )
+
+  const persistUiPrefs = useCallback(
+    (patch: Partial<UiPrefs>) => {
+      const next: UiPrefs = {
+        lastPassageId: patch.lastPassageId ?? activePassageId,
+        source: patch.source ?? source,
+        layout: patch.layout ?? layout,
+        grouping: patch.grouping ?? grouping,
+        showNumbers: patch.showNumbers ?? showNumbers,
+        recallStyle: patch.recallStyle ?? recallStyle,
+        titleLang: patch.titleLang ?? titleLang,
+      }
+      writeUiPrefs(next, ownerId)
+      scheduleSyncForOwner(ownerId)
+    },
+    [activePassageId, grouping, layout, ownerId, recallStyle, scheduleSyncForOwner, showNumbers, source, titleLang],
+  )
+
+  const updateLayout = (next: SheetLayout) => {
+    setLayout(next)
+    persistUiPrefs({ layout: next })
+  }
+
+  const updateGrouping = (next: SheetGrouping) => {
+    setGrouping(next)
+    persistUiPrefs({ grouping: next })
+  }
+
+  const toggleShowNumbers = () => {
+    const next = !showNumbers
+    setShowNumbers(next)
+    persistUiPrefs({ showNumbers: next })
+  }
+
+  const rehydrateOwnerState = useCallback(
+    (targetOwnerId: string, opts?: { rebuildPractice?: boolean }) => {
+      const prefs = readUiPrefs(targetOwnerId)
+      const nextSource: SourceType = prefs.source === '교과서' ? '교과서' : '모의고사'
+      const nextPassages = nextSource === '교과서' ? textbookNeungyul2Passages : mock2026SepG2Passages
+      const nextSections = nextPassages.flatMap((p, idx) => getPassageSections(p, idx))
+      const nextActivePassageId =
+        prefs.lastPassageId && allPassages.some((p) => p.id === prefs.lastPassageId)
+          ? prefs.lastPassageId
+          : nextPassages[0].id
+      const nextLayout: SheetLayout = prefs.layout === 'tb' ? 'tb' : 'lr'
+      const nextGrouping: SheetGrouping = prefs.grouping === 'separate' ? 'separate' : 'paired'
+      const nextShowNumbers = prefs.showNumbers ?? true
+      const nextRecallStyle: RecallStyle = prefs.recallStyle === 'cloze' ? 'cloze' : 'meaning'
+      const nextTitleLang: TitleLang = prefs.titleLang === 'ko' ? 'ko' : 'en'
+
+      const nextGrade = readUserGrade(targetOwnerId)
+      const nextRecallProgress = loadAllRecallProgress(targetOwnerId, allPassages)
+      const nextCustomFocus: Record<RecallStyle, Record<string, CustomFocusUnit[]>> = {
+        meaning: readPipelineCustomFocus('meaning', targetOwnerId),
+        cloze: readPipelineCustomFocus('cloze', targetOwnerId),
+      }
+      const nextTrashByStyle: Record<RecallStyle, Record<string, string[]>> = {
+        meaning: readPipelineTrash('meaning', targetOwnerId),
+        cloze: readPipelineTrash('cloze', targetOwnerId),
+      }
+      const nextDailyNewByStyle: Record<RecallStyle, Record<string, number>> = {
+        meaning: readDailyNewCounts('meaning', targetOwnerId),
+        cloze: readDailyNewCounts('cloze', targetOwnerId),
+      }
+      const nextTitleProgress: Record<TitleLang, AnkiProgress> = {
+        en: readTitleProgress('en', targetOwnerId),
+        ko: readTitleProgress('ko', targetOwnerId),
+      }
+      const nextSeenTitleIds = readSeenTitleIds(targetOwnerId)
+      const nextVocabProgress = readVocabProgress(targetOwnerId)
+      const nextArrangeProgress = readArrangeProgress(targetOwnerId)
+      const nextActivity = readDailyActivity(targetOwnerId)
+      const nextTutorialSeen = readTutorialSeenVersion(targetOwnerId)
+
+      setSource(nextSource)
+      setActivePassageId(nextActivePassageId)
+      setLayout(nextLayout)
+      setGrouping(nextGrouping)
+      setShowNumbers(nextShowNumbers)
+      setRecallStyle(nextRecallStyle)
+      setTitleLang(nextTitleLang)
+      setUserGrade(nextGrade)
+      setRecallProgress(nextRecallProgress)
+      setCustomFocus(nextCustomFocus)
+      setTrashByStyle(nextTrashByStyle)
+      setDailyNewByStyle(nextDailyNewByStyle)
+      setTitleProgress(nextTitleProgress)
+      setSeenTitleIds(nextSeenTitleIds)
+      setVocabProgress(nextVocabProgress)
+      setArrangeProgress(nextArrangeProgress)
+      setActivity(nextActivity)
+      setTutorialSeenVersion(nextTutorialSeen)
+
+      if (opts?.rebuildPractice) {
+        setPracticeFilter('all')
+        setArrQ(buildArrQuestion(nextSections, nextArrangeProgress))
+        setTtlQ(buildTtlQuestion(nextSource, nextPassages, nextTitleLang, nextTitleProgress[nextTitleLang], nextSeenTitleIds))
+        setVocQ(buildVocQuestion(nextSections, nextVocabProgress, nextGrade))
+      }
+    },
+    [allPassages],
+  )
+
+  // Bootstrap auth & attach sync lifecycle listeners once on mount
+  useEffect(() => {
+    void authStore.bootstrap()
+    const detach = appSyncEngine.attachLifecycleListeners(() => getActiveOwnerId())
+    return () => {
+      detach()
+    }
+  }, [])
+
+  // Keep appSyncEngine callbacks synced with latest handlers
+  useEffect(() => {
+    syncCallbackHolder.onSnapshotApplied = () => {
+      rehydrateOwnerState(getActiveOwnerId(), { rebuildPractice: false })
+    }
+    syncCallbackHolder.onUnauthorized = () => {
+      authStore.handleUnauthorized()
+      pushToast('warn', '세션이 만료되어 게스트 모드로 전환되었습니다.')
+    }
+    return () => {
+      syncCallbackHolder.onSnapshotApplied = undefined
+      syncCallbackHolder.onUnauthorized = undefined
+    }
+  }, [pushToast, rehydrateOwnerState])
+
+  // Rehydrate whenever ownerId changes (guest <-> authenticated user)
+  const prevOwnerIdRef = useRef(ownerId)
+  useEffect(() => {
+    if (prevOwnerIdRef.current !== ownerId) {
+      prevOwnerIdRef.current = ownerId
+      setRecallMode(false)
+      setRecallCursor(0)
+      setRevealed(false)
+      rehydrateOwnerState(ownerId, { rebuildPractice: true })
+    }
+  }, [ownerId, rehydrateOwnerState])
+
+  // Run syncOnLogin once per authenticated user session, then rehydrate React state
+  const syncedSessionUserIdRef = useRef<string | null>(null)
+  const [syncedUserId, setSyncedUserId] = useState<string | null>(null)
+  useEffect(() => {
+    if (auth.mode === 'authenticated' && auth.user) {
+      const uid = auth.user.id
+      if (syncedSessionUserIdRef.current !== uid) {
+        syncedSessionUserIdRef.current = uid
+        void (async () => {
+          try {
+            const snap = await appSyncEngine.syncOnLogin(uid)
+            if (snap && getActiveOwnerId() === uid) {
+              rehydrateOwnerState(uid, { rebuildPractice: true })
+            }
+          } finally {
+            if (getActiveOwnerId() === uid) {
+              setSyncedUserId(uid)
+            }
+          }
+        })()
+      }
+    } else {
+      syncedSessionUserIdRef.current = null
+      setSyncedUserId(null)
+    }
+  }, [auth.mode, auth.user, rehydrateOwnerState])
+
+  // Auto-open tutorial once on first visit when auth finishes loading
+  useEffect(() => {
+    if (
+      auth.mode === 'loading' ||
+      authScreenOpen ||
+      accountOpen ||
+      modalTab !== null ||
+      (auth.mode === 'authenticated' && auth.user && syncedUserId !== auth.user.id)
+    ) {
+      return
+    }
+    if (tutorialSeenVersion < CURRENT_TUTORIAL_VERSION) {
+      setTutorialOpen(true)
+    }
+  }, [auth.mode, auth.user, authScreenOpen, accountOpen, modalTab, syncedUserId, tutorialSeenVersion])
+
+  const closeTutorial = useCallback(() => {
+    setTutorialOpen(false)
+    if (tutorialSeenVersion < CURRENT_TUTORIAL_VERSION) {
+      writeTutorialSeenVersion(CURRENT_TUTORIAL_VERSION, ownerId)
+      setTutorialSeenVersion(CURRENT_TUTORIAL_VERSION)
+      scheduleSyncForOwner(ownerId)
+    }
+  }, [ownerId, scheduleSyncForOwner, tutorialSeenVersion])
+
+  const handleAuthenticated = useCallback(
+    (result: { user: AuthUser; isRegister?: boolean; isFirstAdmin?: boolean; inviteCode?: string | null }) => {
+      setAuthScreenOpen(false)
+      if (result.isFirstAdmin && result.inviteCode) {
+        setAccountOpen(true)
+        pushToast('success', '관리자 계정이 생성되었습니다. 초대코드를 확인해 주세요.')
+      } else if (result.isRegister) {
+        pushToast('success', `${result.user.displayName}님, 가입이 완료되었습니다.`)
+      } else {
+        pushToast('success', `${result.user.displayName}님, 환영합니다.`)
+      }
+    },
+    [pushToast],
+  )
+
+  const handleSyncNow = useCallback(async () => {
+    if (auth.mode !== 'authenticated') return
+    const result = await appSyncEngine.flushSync(ownerId)
+    if (result) {
+      rehydrateOwnerState(ownerId, { rebuildPractice: false })
+      pushToast('success', '클라우드 동기화가 완료되었습니다.')
+    } else {
+      pushToast('warn', '오프라인이거나 동기화에 실패했습니다. 연결 후 자동으로 다시 시도합니다.')
+    }
+  }, [auth.mode, ownerId, pushToast, rehydrateOwnerState])
+
+  const handleLogout = useCallback(async () => {
+    if (auth.mode === 'authenticated' && syncStatus.pending) {
+      try {
+        await appSyncEngine.flushSync(ownerId)
+      } catch {
+        // Best-effort flush before logout.
+      }
+    }
+    appSyncEngine.dispose()
+    await authStore.logout()
+    setAccountOpen(false)
+    pushToast('info', '로그아웃되었습니다.')
+  }, [auth.mode, ownerId, pushToast, syncStatus.pending])
 
   const today = todayKey()
   const currentDailyNewUsed = dailyNewByStyle[recallStyle][today] ?? 0
@@ -517,26 +840,28 @@ export default function App() {
     stopAudio()
     clearSelection()
     setSource(nextSource)
-    localStorage.setItem(SOURCE_KEY, nextSource)
     setRecallMode(false)
     setRecallCursor(0)
     setRevealed(false)
 
     const nextPassages = nextSource === '교과서' ? textbookNeungyul2Passages : mock2026SepG2Passages
     const nextSections = nextPassages.flatMap((p, idx) => getPassageSections(p, idx))
+    let nextActiveId = activePassageId
     if (!nextPassages.some((p) => p.id === activePassageId)) {
-      setActivePassageId(nextPassages[0].id)
-      localStorage.setItem(LAST_PASSAGE_KEY, nextPassages[0].id)
+      nextActiveId = nextPassages[0].id
+      setActivePassageId(nextActiveId)
     }
+    persistUiPrefs({ source: nextSource, lastPassageId: nextActiveId })
     setPracticeFilter('all')
     setArrQ(buildArrQuestion(nextSections, arrangeProgress))
-    setTtlQ(buildTtlQuestion(nextPassages, titleLang, titleProgress[titleLang]))
+    setTtlQ(buildTtlQuestion(nextSource, nextPassages, titleLang, titleProgress[titleLang], seenTitleIds))
     setVocQ(buildVocQuestion(nextSections, vocabProgress, userGrade))
   }
 
   const updateUserGrade = (nextGrade: VocabGrade) => {
     setUserGrade(nextGrade)
-    writeUserGrade(nextGrade)
+    writeUserGrade(nextGrade, ownerId)
+    scheduleSyncForOwner(ownerId)
     setRecallCursor(0)
     setRevealed(false)
     setVocQ(
@@ -600,7 +925,8 @@ export default function App() {
       ...customFocus[targetStyle],
       [currentPassage.id]: [...(customFocus[targetStyle][currentPassage.id] ?? []), unit],
     }
-    writePipelineCustomFocus(targetStyle, nextStyleMap)
+    writePipelineCustomFocus(targetStyle, nextStyleMap, ownerId)
+    scheduleSyncForOwner(ownerId)
     setCustomFocus((prev) => ({ ...prev, [targetStyle]: nextStyleMap }))
     clearSelection()
   }
@@ -608,14 +934,15 @@ export default function App() {
   const removeCustomForever = (style: RecallStyle, passageId: string, unitId: string) => {
     const nextList = (customFocus[style][passageId] ?? []).filter((u) => u.id !== unitId)
     const nextStyleMap = { ...customFocus[style], [passageId]: nextList }
-    writePipelineCustomFocus(style, nextStyleMap)
+    writePipelineCustomFocus(style, nextStyleMap, ownerId)
     setCustomFocus((prev) => ({ ...prev, [style]: nextStyleMap }))
 
     // Also remove from trash if present
     const nextTrash = (trashByStyle[style][passageId] ?? []).filter((id) => id !== unitId)
     const nextTrashMap = { ...trashByStyle[style], [passageId]: nextTrash }
-    writePipelineTrash(style, nextTrashMap)
+    writePipelineTrash(style, nextTrashMap, ownerId)
     setTrashByStyle((prev) => ({ ...prev, [style]: nextTrashMap }))
+    scheduleSyncForOwner(ownerId)
   }
 
   const moveCardToTrash = useCallback(
@@ -623,23 +950,26 @@ export default function App() {
       const prevIds = trashByStyle[recallStyle][currentPassage.id] ?? []
       if (prevIds.includes(cardId)) return
       const nextMap = { ...trashByStyle[recallStyle], [currentPassage.id]: [...prevIds, cardId] }
-      writePipelineTrash(recallStyle, nextMap)
+      writePipelineTrash(recallStyle, nextMap, ownerId)
+      scheduleSyncForOwner(ownerId)
       setTrashByStyle((prev) => ({ ...prev, [recallStyle]: nextMap }))
       setRevealed(false)
     },
-    [currentPassage.id, recallStyle, trashByStyle],
+    [currentPassage.id, ownerId, recallStyle, scheduleSyncForOwner, trashByStyle],
   )
 
   const restoreCardFromTrash = (cardId: string) => {
     const prevIds = trashByStyle[recallStyle][currentPassage.id] ?? []
     const nextMap = { ...trashByStyle[recallStyle], [currentPassage.id]: prevIds.filter((id) => id !== cardId) }
-    writePipelineTrash(recallStyle, nextMap)
+    writePipelineTrash(recallStyle, nextMap, ownerId)
+    scheduleSyncForOwner(ownerId)
     setTrashByStyle((prev) => ({ ...prev, [recallStyle]: nextMap }))
   }
 
   const restoreAllFromTrash = () => {
     const nextMap = { ...trashByStyle[recallStyle], [currentPassage.id]: [] }
-    writePipelineTrash(recallStyle, nextMap)
+    writePipelineTrash(recallStyle, nextMap, ownerId)
+    scheduleSyncForOwner(ownerId)
     setTrashByStyle((prev) => ({ ...prev, [recallStyle]: nextMap }))
   }
 
@@ -648,10 +978,9 @@ export default function App() {
     clearSelection()
     if (passage.source !== source) {
       setSource(passage.source)
-      localStorage.setItem(SOURCE_KEY, passage.source)
     }
     setActivePassageId(passage.id)
-    localStorage.setItem(LAST_PASSAGE_KEY, passage.id)
+    persistUiPrefs({ source: passage.source, lastPassageId: passage.id })
     setPage('passage')
     setRecallMode(false)
     setRecallCursor(0)
@@ -699,7 +1028,7 @@ export default function App() {
   const changeRecallStyle = (style: RecallStyle) => {
     if (style === recallStyle) return
     setRecallStyle(style)
-    localStorage.setItem(RECALL_STYLE_KEY, style)
+    persistUiPrefs({ recallStyle: style })
     const cards = buildRecallCards(
       style,
       currentPassage,
@@ -723,7 +1052,7 @@ export default function App() {
       const now = new Date()
       const prev =
         recallProgress[recallStyle][currentPassage.id] ??
-        readRecallProgress(recallStyle, OWNER_ID, currentPassage.id)
+        readRecallProgress(recallStyle, ownerId, currentPassage.id)
       const wasNew = !prev.cards[activeRecallCard.cardId]
       const nextCard = ratePipelineCard(activeRecallCard.pipeline, prev.cards[activeRecallCard.cardId], rating, now)
       const nextProgress: AnkiProgress = {
@@ -731,7 +1060,7 @@ export default function App() {
         updatedAt: now.toISOString(),
         cards: { ...prev.cards, [activeRecallCard.cardId]: nextCard },
       }
-      writeRecallProgress(recallStyle, OWNER_ID, currentPassage.id, nextProgress)
+      writeRecallProgress(recallStyle, ownerId, currentPassage.id, nextProgress)
       setRecallProgress((map) => ({
         ...map,
         [recallStyle]: { ...map[recallStyle], [currentPassage.id]: nextProgress },
@@ -742,11 +1071,12 @@ export default function App() {
         const dKey = todayKey(now)
         nextDailyUsed = (dailyNewByStyle[recallStyle][dKey] ?? 0) + 1
         const nextDailyMap = { ...dailyNewByStyle[recallStyle], [dKey]: nextDailyUsed }
-        writeDailyNewCounts(recallStyle, nextDailyMap)
+        writeDailyNewCounts(recallStyle, nextDailyMap, ownerId)
         setDailyNewByStyle((map) => ({ ...map, [recallStyle]: nextDailyMap }))
       }
 
-      setActivity(recordActivity(1))
+      setActivity(recordDailyActivity(1, ownerId, now))
+      scheduleSyncForOwner(ownerId)
       const nextDue = pickNextDueRecallIndex(currentRecallCards, nextProgress, nextDailyUsed, now)
       setRecallCursor(
         nextDue === recallCursor % currentRecallCards.length
@@ -761,14 +1091,16 @@ export default function App() {
       currentPassage.id,
       currentRecallCards,
       dailyNewByStyle,
+      ownerId,
       recallCursor,
       recallProgress,
       recallStyle,
+      scheduleSyncForOwner,
     ],
   )
 
   useEffect(() => {
-    if (page !== 'passage' || !recallMode || modalTab !== null) return
+    if (page !== 'passage' || !recallMode || modalTab !== null || tutorialOpen || accountOpen || authScreenOpen) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
       if (event.code === 'Space') {
@@ -784,32 +1116,40 @@ export default function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [page, recallMode, revealed, rateRecall, modalTab])
+  }, [page, recallMode, revealed, rateRecall, modalTab, tutorialOpen, accountOpen, authScreenOpen])
 
-  // Title practice independent FSRS handlers
+  // Title/Claim/Gist practice independent FSRS handlers
   const updateTitleLang = (nextLang: TitleLang) => {
     if (nextLang === titleLang) return
     setTitleLang(nextLang)
-    localStorage.setItem(TITLE_LANG_KEY, nextLang)
-    setTtlQ(buildTtlQuestion(sourcePassages, nextLang, titleProgress[nextLang]))
+    persistUiPrefs({ titleLang: nextLang })
+    setTtlQ(buildTtlQuestion(source, sourcePassages, nextLang, titleProgress[nextLang], seenTitleIds))
   }
 
   const answerTitleQuestion = (opt: TtlOption) => {
     if (ttlQ.picked !== null) return
-    const targetPassage = sourcePassages[ttlQ.passageIndex]
+    const targetPassage = sourcePassages[ttlQ.passageIndex] ?? sourcePassages[0]
     const now = new Date()
     const prev = titleProgress[titleLang]
     const pipeline = titlePipelineOf(titleLang)
-    const nextCard = ratePipelineCard(pipeline, prev.cards[targetPassage.id], opt.correct ? '보통' : '다시', now)
+    const nextCard = ratePipelineCard(pipeline, prev.cards[targetPassage.id], opt.isCorrect ? '보통' : '다시', now)
     const nextProgress: AnkiProgress = {
       ...prev,
       updatedAt: now.toISOString(),
       cards: { ...prev.cards, [targetPassage.id]: nextCard },
     }
-    writeTitleProgress(titleLang, OWNER_ID, nextProgress)
+    writeTitleProgress(titleLang, ownerId, nextProgress)
     setTitleProgress((map) => ({ ...map, [titleLang]: nextProgress }))
+
+    if (ttlQ.questionId && !seenTitleIds.includes(ttlQ.questionId)) {
+      const nextSeen = [...seenTitleIds, ttlQ.questionId]
+      writeSeenTitleIds(nextSeen, ownerId)
+      setSeenTitleIds(nextSeen)
+    }
+
     setTtlQ((prevQ) => ({ ...prevQ, picked: opt.key }))
-    setActivity(recordActivity(1))
+    setActivity(recordDailyActivity(1, ownerId, now))
+    scheduleSyncForOwner(ownerId)
   }
 
   const titleDueCount = useMemo(() => {
@@ -854,10 +1194,11 @@ export default function App() {
       updatedAt: now.toISOString(),
       cards: { ...vocabProgress.cards, [vocQ.section.sectionId]: nextCard },
     }
-    writeVocabProgress(OWNER_ID, nextProgress)
+    writeVocabProgress(ownerId, nextProgress)
     setVocabProgress(nextProgress)
     setVocQ((prev) => ({ ...prev, submitted: true }))
-    setActivity(recordActivity(1))
+    setActivity(recordDailyActivity(1, ownerId, now))
+    scheduleSyncForOwner(ownerId)
   }
 
   // Home derived metrics across all passages (respecting userGrade & trash & daily new cap)
@@ -999,9 +1340,10 @@ export default function App() {
       updatedAt: now.toISOString(),
       cards: { ...arrangeProgress.cards, [sectionId]: nextCard },
     }
-    writeArrangeProgress(OWNER_ID, nextProgress)
+    writeArrangeProgress(ownerId, nextProgress)
     setArrangeProgress(nextProgress)
-    setActivity(recordActivity(1))
+    setActivity(recordDailyActivity(1, ownerId, now))
+    scheduleSyncForOwner(ownerId)
   }
 
   const selectPracticeFilter = (nextFilter: PracticeFilter) => {
@@ -1021,7 +1363,9 @@ export default function App() {
     setPage('practice')
     const fixed = typeof practiceFilter === 'number' ? practiceFilter : undefined
     if (tab === 'arr') setArrQ(buildArrQuestion(sourceSections, arrangeProgress, { fixedSectionIndex: fixed }))
-    if (tab === 'ttl') setTtlQ(buildTtlQuestion(sourcePassages, titleLang, titleProgress[titleLang]))
+    if (tab === 'ttl') {
+      setTtlQ(buildTtlQuestion(source, sourcePassages, titleLang, titleProgress[titleLang], seenTitleIds))
+    }
     if (tab === 'voc') setVocQ(buildVocQuestion(sourceSections, vocabProgress, userGrade, { fixedSectionIndex: fixed }))
   }
 
@@ -1043,6 +1387,31 @@ export default function App() {
             유형연습
           </button>
         </nav>
+        <div className="top-actions">
+          <button
+            type="button"
+            className="top-icon-btn"
+            aria-label="튜토리얼 보기"
+            title="튜토리얼 보기"
+            onClick={() => setTutorialOpen(true)}
+          >
+            ?
+          </button>
+          <button
+            type="button"
+            className="top-acct-btn"
+            aria-label={auth.mode === 'authenticated' ? '계정 및 동기화 설정' : '로그인 또는 계정 설정'}
+            onClick={() => (auth.mode === 'authenticated' ? setAccountOpen(true) : setAuthScreenOpen(true))}
+          >
+            <span
+              className={`sync-dot ${auth.mode === 'authenticated' ? syncStatus.kind : 'idle'}`}
+              aria-hidden="true"
+            />
+            <span className="top-acct-label">
+              {auth.mode === 'authenticated' && auth.user ? auth.user.displayName : '로그인'}
+            </span>
+          </button>
+        </div>
       </header>
 
       <main className="main">
@@ -1057,13 +1426,22 @@ export default function App() {
                   모의고사 21지문 · 교과서 2·4과 · 현재 {userGrade}등급 기준 ({stats.totalUnits}개 표현)
                 </p>
               </div>
-              <button
-                type="button"
-                className="grade-cta"
-                onClick={() => setModalTab('test')}
-              >
-                <span className="num">{userGrade}등급</span> · 어휘 수준 테스트
-              </button>
+              <div className="home-head-actions">
+                <button
+                  type="button"
+                  className="grade-cta"
+                  onClick={() => setModalTab('test')}
+                >
+                  <span className="num">{userGrade}등급</span> · 어휘 수준 테스트
+                </button>
+                <button
+                  type="button"
+                  className="home-tut-btn"
+                  onClick={() => setTutorialOpen(true)}
+                >
+                  사용법 보기
+                </button>
+              </div>
             </div>
 
             <div className="bento">
@@ -1095,7 +1473,7 @@ export default function App() {
                     <span>모의 전문 · 교과 소제목</span>
                   </button>
                   <button className="row" onClick={() => startPractice('ttl')}>
-                    <span>제목 판단</span>
+                    <span>제목·주장</span>
                     <span>5지선다 · 영어·한글 FSRS</span>
                   </button>
                   <button className="row" onClick={() => startPractice('voc')}>
@@ -1365,7 +1743,7 @@ export default function App() {
                   무작위 배열
                 </button>
                 <button className={practiceTab === 'ttl' ? 'on' : ''} onClick={() => startPractice('ttl')}>
-                  제목 판단
+                  제목·주장
                 </button>
                 <button className={practiceTab === 'voc' ? 'on' : ''} onClick={() => startPractice('voc')}>
                   어휘 변형
@@ -1511,16 +1889,16 @@ export default function App() {
                 return (
                   <>
                     <div className="qmeta">
-                      <h2>이 지문에 맞는 제목은?</h2>
+                      <h2>{TITLE_PROMPT_BY_STYLE[ttlQ.style]}</h2>
                       <div className="qmeta-right">
-                        <span className="subtabs" role="tablist" aria-label="제목 언어">
+                        <span className="subtabs" role="tablist" aria-label="제목·주장 언어">
                           <button
                             role="tab"
                             aria-selected={titleLang === 'en'}
                             className={titleLang === 'en' ? 'on' : ''}
                             onClick={() => updateTitleLang('en')}
                           >
-                            영어 제목
+                            영어 제목·주장
                           </button>
                           <button
                             role="tab"
@@ -1528,7 +1906,7 @@ export default function App() {
                             className={titleLang === 'ko' ? 'on' : ''}
                             onClick={() => updateTitleLang('ko')}
                           >
-                            한글 제목
+                            한글 제목·주장
                           </button>
                         </span>
                         <span className="label num">
@@ -1549,7 +1927,7 @@ export default function App() {
                         const cls =
                           ttlQ.picked === null
                             ? ''
-                            : opt.correct
+                            : opt.isCorrect
                               ? 'ok'
                               : ttlQ.picked === opt.key
                                 ? 'no'
@@ -1561,22 +1939,52 @@ export default function App() {
                             onClick={() => answerTitleQuestion(opt)}
                           >
                             <b className="num">{idx + 1}</b>
-                            <span>{titleLang === 'en' ? opt.en : opt.ko}</span>
+                            <span>{opt.text}</span>
                           </button>
                         )
                       })}
                     </div>
                     {ttlQ.picked !== null && (
-                      <button
-                        className="next"
-                        onClick={() =>
-                          setTtlQ(
-                            buildTtlQuestion(sourcePassages, titleLang, titleProgress[titleLang], ttlQ.passageIndex),
-                          )
-                        }
-                      >
-                        다음 문제
-                      </button>
+                      <>
+                        <div className="ttl-explain" aria-label="선택지별 해설">
+                          <div className="ttl-explain-head">선택지별 해설</div>
+                          {ttlQ.options.map((opt, idx) => {
+                            const isPicked = ttlQ.picked === opt.key
+                            const badgeLabel = opt.isCorrect
+                              ? '정답'
+                              : opt.trapType
+                                ? TRAP_BADGE_LABEL[opt.trapType]
+                                : '오답'
+                            const badgeCls = opt.isCorrect ? 'correct' : opt.trapType ?? 'topic-drift'
+                            return (
+                              <div
+                                key={opt.key}
+                                className={`ttl-explain-item ${opt.isCorrect ? 'ok' : ''} ${isPicked ? 'picked' : ''}`}
+                              >
+                                <div className="ttl-explain-top">
+                                  <span className="ttl-explain-num num">{idx + 1}</span>
+                                  <span className={`trap-badge ${badgeCls}`}>{badgeLabel}</span>
+                                  {isPicked && <span className="ttl-picked-tag">내 선택</span>}
+                                </div>
+                                <p className="ttl-explain-reason">{opt.reason}</p>
+                              </div>
+                            )
+                          })}
+                        </div>
+                        <button
+                          className="next"
+                          onClick={() =>
+                            setTtlQ(
+                              buildTtlQuestion(source, sourcePassages, titleLang, titleProgress[titleLang], seenTitleIds, {
+                                excludePassageIndex: ttlQ.passageIndex,
+                                excludeQuestionId: ttlQ.questionId,
+                              }),
+                            )
+                          }
+                        >
+                          다음 문제
+                        </button>
+                      </>
                     )}
                   </>
                 )
@@ -1885,7 +2293,7 @@ export default function App() {
               >
                 {grouping === 'paired' ? '한개씩' : '한번에'}
               </button>
-              <button className={showNumbers ? 'on' : ''} onClick={() => setShowNumbers((v) => !v)}>
+              <button className={showNumbers ? 'on' : ''} onClick={toggleShowNumbers}>
                 번호
               </button>
               <span className="sep" />
@@ -1921,6 +2329,41 @@ export default function App() {
           onDeleteCustomForever={(cardId) => removeCustomForever(recallStyle, currentPassage.id, cardId)}
         />
       )}
+
+      {authScreenOpen && (
+        <AuthScreen
+          auth={auth}
+          onClose={() => setAuthScreenOpen(false)}
+          onAuthenticated={handleAuthenticated}
+          onContinueAsGuest={() => {
+            authStore.enterGuestMode()
+            setAuthScreenOpen(false)
+          }}
+        />
+      )}
+
+      {accountOpen && (
+        <AccountSheet
+          auth={auth}
+          syncStatus={syncStatus}
+          onClose={() => setAccountOpen(false)}
+          onSyncNow={handleSyncNow}
+          onLogout={handleLogout}
+          onOpenAuth={() => {
+            setAccountOpen(false)
+            setAuthScreenOpen(true)
+          }}
+          onOpenTutorial={() => {
+            setAccountOpen(false)
+            setTutorialOpen(true)
+          }}
+          onNotify={pushToast}
+        />
+      )}
+
+      {tutorialOpen && <TutorialModal onComplete={closeTutorial} onSkip={closeTutorial} />}
+
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   )
 }
