@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronRight, HelpCircle, Square, Volume2, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronRight, HelpCircle, Moon, Square, Sun, Volume2, X } from 'lucide-react'
 import AccountSheet from './components/AccountSheet'
 import ArrangeSlots from './components/ArrangeSlots'
 import AuthScreen from './components/AuthScreen'
@@ -59,6 +59,7 @@ import {
   writeVocabProgress,
   type CustomFocusUnit,
   type PracticeSection,
+  type RecallCard,
   type RecallStyle,
   type TitleLang,
 } from './lib/fsrsPipelines'
@@ -357,8 +358,50 @@ function buildVocQuestion(
   }
 }
 
-function renderPhraseParts(sentence: string, phrase: string, mode: 'plain' | 'mark' | 'hide' | 'show') {
-  if (!phrase || mode === 'plain') return sentence
+type ExpressionRange = { start: number; end: number }
+
+function studyExpressionRanges(passage: Passage, cards: RecallCard[]) {
+  const bySentence = new Map<number, ExpressionRange[]>()
+  for (const { sentenceIndex, phrase } of cards) {
+    const start = passage.sentences[sentenceIndex].en.indexOf(phrase)
+    if (start < 0) continue
+    const range = { start, end: start + phrase.length }
+    const ranges = bySentence.get(sentenceIndex)
+    if (ranges) ranges.push(range)
+    else bySentence.set(sentenceIndex, [range])
+  }
+
+  for (const [sentenceIndex, ranges] of bySentence) {
+    ranges.sort((a, b) => a.start - b.start)
+    const merged: ExpressionRange[] = []
+    for (const range of ranges) {
+      const previous = merged.at(-1)
+      if (previous && range.start < previous.end) previous.end = Math.max(previous.end, range.end)
+      else merged.push(range)
+    }
+    bySentence.set(sentenceIndex, merged)
+  }
+  return bySentence
+}
+
+function renderStudyExpressions(sentence: string, ranges?: ExpressionRange[]) {
+  if (!ranges?.length) return sentence
+  return (
+    <>
+      {ranges.map(({ start, end }, idx) => (
+        <Fragment key={start}>
+          {sentence.slice(ranges[idx - 1]?.end ?? 0, start)}
+          <span className="study-underline">{sentence.slice(start, end)}</span>
+        </Fragment>
+      ))}
+      {sentence.slice(ranges[ranges.length - 1].end)}
+    </>
+  )
+}
+
+function renderPhraseParts(sentence: string, phrase: string, mode: 'plain' | 'mark' | 'hide' | 'show', ranges?: ExpressionRange[]) {
+  if (mode === 'plain') return renderStudyExpressions(sentence, ranges)
+  if (!phrase) return sentence
   const idx = sentence.indexOf(phrase)
   if (idx < 0) return sentence
   const before = sentence.slice(0, idx)
@@ -380,6 +423,25 @@ function renderPhraseParts(sentence: string, phrase: string, mode: 'plain' | 'ma
 
 export default function App() {
   const allPassages = useMemo(() => [...mock2026SepG2Passages, ...textbookNeungyul2Passages], [])
+  const [theme, setTheme] = useState<'light' | 'dark'>(() =>
+    document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
+  )
+
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme
+    const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    if (themeColor) themeColor.content = themeColor.dataset[theme] ?? themeColor.content
+  }, [theme])
+
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    setTheme(next)
+    try {
+      localStorage.setItem('readon-color-theme', next)
+    } catch {
+      // The theme still applies when storage is unavailable.
+    }
+  }
 
   // Auth & Sync subscriptions
   const auth = useSyncExternalStore(authStore.subscribe, authStore.getSnapshot)
@@ -475,6 +537,7 @@ export default function App() {
     initialPrefs.grouping === 'separate' ? 'separate' : 'paired',
   )
   const [showNumbers, setShowNumbers] = useState<boolean>(() => initialPrefs.showNumbers ?? true)
+  const [showStudyExpressions, setShowStudyExpressions] = useState(() => initialPrefs.showStudyExpressions ?? false)
 
   // Audio playback & active sentence scroll container
   const [audioPlaying, setAudioPlaying] = useState(false)
@@ -558,13 +621,14 @@ export default function App() {
         layout: patch.layout ?? layout,
         grouping: patch.grouping ?? grouping,
         showNumbers: patch.showNumbers ?? showNumbers,
+        showStudyExpressions: patch.showStudyExpressions ?? showStudyExpressions,
         recallStyle: patch.recallStyle ?? recallStyle,
         titleLang: patch.titleLang ?? titleLang,
       }
       writeUiPrefs(next, ownerId)
       scheduleSyncForOwner(ownerId)
     },
-    [activePassageId, grouping, layout, ownerId, recallStyle, scheduleSyncForOwner, showNumbers, source, titleLang],
+    [activePassageId, grouping, layout, ownerId, recallStyle, scheduleSyncForOwner, showNumbers, showStudyExpressions, source, titleLang],
   )
 
   const updateLayout = (next: SheetLayout) => {
@@ -581,6 +645,12 @@ export default function App() {
     const next = !showNumbers
     setShowNumbers(next)
     persistUiPrefs({ showNumbers: next })
+  }
+
+  const toggleStudyExpressions = () => {
+    const next = !showStudyExpressions
+    setShowStudyExpressions(next)
+    persistUiPrefs({ showStudyExpressions: next })
   }
 
   const rehydrateOwnerState = useCallback(
@@ -628,6 +698,7 @@ export default function App() {
       setLayout(nextLayout)
       setGrouping(nextGrouping)
       setShowNumbers(nextShowNumbers)
+      setShowStudyExpressions(prefs.showStudyExpressions ?? false)
       setRecallStyle(nextRecallStyle)
       setTitleLang(nextTitleLang)
       setUserGrade(nextGrade)
@@ -783,8 +854,8 @@ export default function App() {
 
   const today = todayKey()
   const currentDailyNewUsed = dailyNewByStyle[recallStyle][today] ?? 0
-  const currentCustomUnits = customFocus[recallStyle][currentPassage.id] ?? []
-  const currentTrashIds = trashByStyle[recallStyle][currentPassage.id] ?? []
+  const currentCustomUnits = customFocus[recallStyle][currentPassage.id]
+  const currentTrashIds = trashByStyle[recallStyle][currentPassage.id]
 
   const currentAllRecallCards = useMemo(
     () => buildAllPassageRecallCards(recallStyle, currentPassage, currentCustomUnits),
@@ -793,6 +864,10 @@ export default function App() {
   const currentRecallCards = useMemo(
     () => buildRecallCards(recallStyle, currentPassage, currentCustomUnits, userGrade, currentTrashIds),
     [recallStyle, currentPassage, currentCustomUnits, userGrade, currentTrashIds],
+  )
+  const readingRanges = useMemo(
+    () => showStudyExpressions && !recallMode ? studyExpressionRanges(currentPassage, currentRecallCards) : null,
+    [showStudyExpressions, recallMode, currentPassage, currentRecallCards],
   )
   const currentTrashedCards = useMemo(() => {
     const trashSet = new Set(currentTrashIds)
@@ -1482,6 +1557,16 @@ export default function App() {
         <div className="top-actions">
           <button
             type="button"
+            className="top-icon-btn theme-toggle"
+            aria-label="다크 모드"
+            aria-pressed={theme === 'dark'}
+            title={theme === 'dark' ? '밝은 모드로 전환' : '다크 모드로 전환'}
+            onClick={toggleTheme}
+          >
+            {theme === 'dark' ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
+          </button>
+          <button
+            type="button"
             className="top-icon-btn"
             aria-label="튜토리얼 보기"
             title="튜토리얼 보기"
@@ -1679,6 +1764,17 @@ export default function App() {
                     <span className="pill-sub num"> · 휴지통 {currentTrashedCards.length}</span>
                   )}
                 </button>
+                {!recallMode && (
+                  <button
+                    type="button"
+                    className="tool-pill study-toggle"
+                    aria-pressed={showStudyExpressions}
+                    title="체화 목록의 표현에 밑줄을 표시합니다"
+                    onClick={toggleStudyExpressions}
+                  >
+                    표현 표시
+                  </button>
+                )}
                 <button type="button" className="tool-pill accent" onClick={() => setModalTab('test')}>
                   <span className="num">{userGrade}등급</span>
                 </button>
@@ -1718,7 +1814,7 @@ export default function App() {
                         >
                           <span className="s" data-sidx={idx}>
                             <span className="n num">{idx + 1}</span>
-                            {renderPhraseParts(sentence.en, activeRecallCard?.phrase ?? '', mode)}
+                            {renderPhraseParts(sentence.en, activeRecallCard?.phrase ?? '', mode, readingRanges?.get(idx))}
                             {isRecallSentence && activeRecallCard.meaning && (
                               <span
                                 className={`mtag ${revealed ? 'reveal' : 'is-hidden'}`}
@@ -1768,7 +1864,7 @@ export default function App() {
                             }}
                           >
                             <span className="n num">{idx + 1}</span>
-                            {renderPhraseParts(sentence.en, activeRecallCard?.phrase ?? '', mode)}
+                            {renderPhraseParts(sentence.en, activeRecallCard?.phrase ?? '', mode, readingRanges?.get(idx))}
                             {isRecallSentence && activeRecallCard.meaning && (
                               <span
                                 className={`mtag ${revealed ? 'reveal' : 'is-hidden'}`}

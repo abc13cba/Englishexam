@@ -370,6 +370,7 @@ class TestTier1F08BackendAuthSync(E2ETestCase):
                     "recallStyle": "cloze",
                     "titleLang": "ko",
                     "showNumbers": True,
+                    "showStudyExpressions": True,
                     "ttsRate": 1.0,
                 },
                 "customFocus": {
@@ -450,6 +451,7 @@ class TestTier1F08BackendAuthSync(E2ETestCase):
         self.assertEqual(us.get("tutorialSeenVersion"), 1)
         self.assertEqual(us.get("uiPrefs", {}).get("lastPassageId"), "mock-2026-09-20")
         self.assertEqual(us.get("uiPrefs", {}).get("titleLang"), "ko")
+        self.assertIs(us.get("uiPrefs", {}).get("showStudyExpressions"), True)
         self.assertEqual(us.get("dailyActivity", {}).get("2026-12-05"), 12)
         self.assertEqual(us.get("dailyNew", {}).get("recall-meaning", {}).get("2026-12-05"), 6)
         self.assertEqual(

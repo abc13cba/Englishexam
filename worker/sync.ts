@@ -138,6 +138,9 @@ function normalizeUiPrefs(raw: unknown): UiPrefs {
   if (typeof raw.showNumbers === 'boolean') {
     out.showNumbers = raw.showNumbers
   }
+  if (typeof raw.showStudyExpressions === 'boolean') {
+    out.showStudyExpressions = raw.showStudyExpressions
+  }
   if (
     typeof raw.ttsRate === 'number' &&
     Number.isFinite(raw.ttsRate) &&

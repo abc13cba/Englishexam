@@ -1,8 +1,8 @@
-"""Tier 2 E2E Boundary, Corner & Negative Tests — Features F-09, F-10, F-11 (16 tests).
+"""Tier 2 E2E Boundary, Corner & Negative Tests — Features F-09, F-10, F-11 (18 tests).
 
 Covers:
 - T2-F09-01..05: Tutorial Step 1 skip persistence, Step 1/Step 5 button bounds, AuthScreen non-blocking, replay state preservation, rapid clicks
-- T2-F10-01..06: Mobile dock & header fit, long textbook arrange ergonomics, tap targets, layout overflow, and stable passage switching
+- T2-F10-01..08: Mobile layout, stable passage switching, color theme, and reader expression marking
 - T2-F11-01..05: Unknown /api/* JSON 404, wrong HTTP method 405/404, corrupt localStorage resilience, dist zero Supabase strings, 5-way concurrent PUT /api/sync
 """
 
@@ -279,12 +279,12 @@ class TestT2F09TutorialBoundary(E2ETestCase):
 
 
 # ---------------------------------------------------------------------------
-# Feature F-10 Boundary & Negative Tests (T2-F10-01..06)
+# Feature F-10 Boundary & Negative Tests (T2-F10-01..08)
 # ---------------------------------------------------------------------------
 
 
 class TestT2F10MobileUxBoundary(E2ETestCase):
-    """T2-F10-01..06: Mobile layout, tap targets, and passage selection."""
+    """T2-F10-01..08: Mobile layout, passage selection, and reading preferences."""
 
     def test_t2_f10_01_mobile_360_dock_fits_completely_without_clipping(self) -> None:
         """T2-F10-01: At 360x740, .dock fits inside [0..360] in reading, recall pre-reveal, and recall 4-rating states."""
@@ -448,6 +448,81 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
         tab.evaluate("button => button.click()")
         self.assertEqual(tab.get_attribute("aria-selected"), "true")
         self.assertAlmostEqual(picker.evaluate("strip => strip.scrollLeft"), before + clipped, delta=1)
+
+    def test_t2_f10_07_color_theme_and_dark_mobile_dock(self) -> None:
+        """The dock stays black and a manual theme choice survives reloads."""
+        page = self.new_page(viewport=VIEWPORT_MOBILE_360, is_mobile=True, has_touch=True, color_scheme="dark")
+        enter_app_as_guest(page, self.base_url)
+        root = page.locator("html")
+        toggle = page.get_by_role("button", name="다크 모드", exact=True)
+        self.assertEqual(root.get_attribute("data-theme"), "dark")
+        self.assertEqual(toggle.get_attribute("aria-pressed"), "true")
+        dark_bg = root.evaluate("node => getComputedStyle(node).backgroundColor")
+
+        _open_nav_tab(page, "지문")
+        dock = page.locator(".dock")
+        self.assertEqual(dock.evaluate("node => getComputedStyle(node).backgroundColor"), "rgb(11, 12, 14)")
+        assert_dock_within_viewport(page, "360 dark theme dock")
+
+        toggle.tap()
+        self.assertNotEqual(root.evaluate("node => getComputedStyle(node).backgroundColor"), dark_bg)
+        self.assertEqual(dock.evaluate("node => getComputedStyle(node).backgroundColor"), "rgb(11, 12, 14)")
+        page.reload(wait_until="domcontentloaded")
+        toggle.wait_for(state="visible")
+        self.assertEqual(root.get_attribute("data-theme"), "light")
+        self.assertEqual(toggle.get_attribute("aria-pressed"), "false")
+
+    def test_t2_f10_08_expression_marks_follow_active_list_only_in_reader(self) -> None:
+        """Both reading layouts mark the active list and the drill hides those marks."""
+        page = self.new_page(viewport=VIEWPORT_MOBILE_360, is_mobile=True, has_touch=True)
+        enter_app_as_guest(page, self.base_url)
+        _open_nav_tab(page, "지문")
+
+        listing = page.get_by_role("button", name=re.compile(r"어휘 목록"))
+        listing.tap()
+        dialog = page.get_by_role("dialog", name="체화 어휘 관리")
+        entries = dialog.locator(".mitem-phrase").evaluate_all("""items => items.map(item => [
+            Number(item.querySelector('.mitem-s').textContent.slice(1)) - 1,
+            item.querySelector('strong').textContent,
+        ])""")
+        self.assertGreater(len(entries), 1)
+        dialog.get_by_role("button", name="닫기", exact=True).tap()
+
+        toggle = page.get_by_role("button", name="표현 표시", exact=True)
+        all_marks = page.locator(".sheet .study-underline")
+        before = page.locator(".sheet [data-sidx]").all_text_contents()
+        self.assertEqual(all_marks.count(), 0)
+        toggle.tap()
+        self.assertEqual(page.locator(".sheet [data-sidx]").all_text_contents(), before)
+
+        def check_active_marks() -> None:
+            for index, phrase in entries:
+                marks = page.locator(f'.sheet [data-sidx="{index}"] .study-underline').all_text_contents()
+                self.assertTrue(any(phrase in mark for mark in marks), (phrase, marks))
+
+        check_active_marks()
+        dock = page.locator(".dock")
+        dock.get_by_role("button", name="보기 방식 전환").tap()
+        check_active_marks()
+        dock.get_by_role("button", name="체화", exact=True).tap()
+        self.assertEqual(all_marks.count(), 0)
+        self.assertEqual(toggle.count(), 0)
+        dock.get_by_role("button", name="체화 끝내기").tap()
+        check_active_marks()
+
+        listing.tap()
+        dialog.locator(".mitem").first.get_by_role("button", name="삭제").tap()
+        dialog.get_by_role("button", name="닫기", exact=True).tap()
+        index, phrase = entries.pop(0)
+        marked = page.locator(f'.sheet [data-sidx="{index}"] .study-underline').all_text_contents()
+        self.assertFalse(any(phrase in mark for mark in marked))
+
+        page.reload(wait_until="domcontentloaded")
+        _open_nav_tab(page, "지문")
+        self.assertEqual(toggle.get_attribute("aria-pressed"), "true")
+        check_active_marks()
+        toggle.tap()
+        self.assertEqual(all_marks.count(), 0)
 
     def test_t2_f10_04_mobile_390_primary_tap_targets_min_44px(self) -> None:
         """T2-F10-04: On 390x844 mobile, primary interactive touch targets meet >= 44px minimum size."""

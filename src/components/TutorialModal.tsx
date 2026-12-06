@@ -25,29 +25,30 @@ const STEPS: TutorialStep[] = [
   {
     title: '지문 골라 읽기',
     image: readingImage,
-    height: 355,
+    height: 500,
     annotations: [
-      { x: 56, y: 5.5, label: '지문 탭 열기' },
-      { x: 20, y: 22, label: '모의고사 또는 교과서' },
-      { x: 15, y: 36.5, label: '지문 번호 고르기' },
+      { x: 45.8, y: 3.2, label: '지문 탭 열기' },
+      { x: 20, y: 16, label: '모의고사 또는 교과서' },
+      { x: 15, y: 26, label: '지문 번호 고르기' },
+      { x: 46, y: 59.5, label: '표현 표시로 본문에 밑줄 긋기' },
     ],
   },
   {
     title: '뜻과 빈칸 복습하기',
     image: recallImage,
-    height: 310,
+    height: 311,
     annotations: [
-      { x: 27, y: 85, label: '체화에서 해석 또는 빈칸' },
-      { x: 56, y: 85, label: '떠올린 뒤 정답 보기' },
+      { x: 27, y: 81.5, label: '체화에서 해석 또는 빈칸' },
+      { x: 56, y: 81.5, label: '떠올린 뒤 정답 보기' },
     ],
   },
   {
     title: '유형연습 시작하기',
     image: practiceImage,
-    height: 326,
+    height: 385,
     annotations: [
-      { x: 69, y: 5, label: '유형연습 탭 열기' },
-      { x: 31, y: 40.5, label: '풀고 싶은 유형 고르기' },
+      { x: 59.5, y: 4.5, label: '유형연습 탭 열기' },
+      { x: 32.5, y: 34.3, label: '풀고 싶은 유형 고르기' },
     ],
   },
   {

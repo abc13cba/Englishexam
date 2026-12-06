@@ -3,7 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#1f2de6" />
+    <meta name="theme-color" content="#1f2de6" data-light="#1f2de6" data-dark="#15171e" />
+    <script>
+      {
+        let theme
+        try { theme = localStorage.getItem('readon-color-theme') } catch {}
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        }
+        document.documentElement.dataset.theme = theme
+        const themeColor = document.querySelector('meta[name="theme-color"]')
+        themeColor.content = themeColor.dataset[theme]
+      }
+    </script>
     <meta name="description" content="학교 내신 영어를 한 흐름으로 학습하는 read:on" />
     <link
       rel="stylesheet"

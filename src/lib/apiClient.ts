@@ -48,6 +48,7 @@ export interface UiPrefs {
   recallStyle?: 'meaning' | 'cloze'
   titleLang?: 'en' | 'ko'
   showNumbers?: boolean
+  showStudyExpressions?: boolean
   ttsRate?: number
 }
 
