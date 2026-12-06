@@ -205,7 +205,7 @@ export function AuthScreen({
           <form className="auth-form" onSubmit={handleSubmit} noValidate>
             <div className="auth-field">
               <label className="label" htmlFor="auth-username">
-                아이디 (닉네임)
+                아이디
               </label>
               <input
                 id="auth-username"
