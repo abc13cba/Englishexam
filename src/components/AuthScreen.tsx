@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Eye, EyeOff, X } from 'lucide-react'
 import { ApiClientError, type AuthUser } from '../lib/apiClient'
 import { authStore, type AuthState } from '../lib/authStore'
+import { ScreenHelp } from './ScreenHelp'
 
 export interface AuthScreenProps {
   auth: AuthState
@@ -340,6 +341,7 @@ export function AuthScreen({
           <p className="grade-note auth-note">
             로그인 없이 시작해도 이 기기에 학습 기록이 저장되며, 나중에 로그인하면 자동으로 병합됩니다.
           </p>
+          <ScreenHelp topic="login" />
         </div>
       </div>
     </div>

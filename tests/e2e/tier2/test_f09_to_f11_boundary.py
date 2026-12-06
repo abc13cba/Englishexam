@@ -1,8 +1,8 @@
-"""Tier 2 E2E Boundary, Corner & Negative Tests — Features F-09, F-10, F-11 (20 tests).
+"""Tier 2 E2E Boundary, Corner & Negative Tests — Features F-09, F-10, F-11 (22 tests).
 
 Covers:
-- T2-F09-01..05: Tutorial Step 1 skip persistence, Step 1/Step 5 button bounds, AuthScreen non-blocking, replay state preservation, rapid clicks
-- T2-F10-01..10: Mobile layout, passage switching, reader preferences, audio, and inline meanings
+- T2-F09-01..06: Tutorial persistence, bounds, replay, rapid clicks, and contextual help
+- T2-F10-01..11: Mobile layout, passage switching, reader preferences, audio, and inline meanings
 - T2-F11-01..05: Unknown /api/* JSON 404, wrong HTTP method 405/404, corrupt localStorage resilience, dist zero Supabase strings, 5-way concurrent PUT /api/sync
 """
 
@@ -278,14 +278,50 @@ class TestT2F09TutorialBoundary(E2ETestCase):
 
         dlg.wait_for(state="hidden", timeout=4000)
 
+    def test_t2_f09_06_review_tutorial_and_contextual_help(self) -> None:
+        """Review timing is explained in the illustrated tutorial, while tips expand in context."""
+        page = self.new_page(viewport=VIEWPORT_MOBILE_360)
+        enter_app_as_guest(page, self.base_url, dismiss_tutorial=True)
+        _click_header_tutorial_replay(page)
+        dlg = _wait_for_tutorial_dialog(page)
+        dlg.get_by_role('tab', name=re.compile(r'^2단계')).click()
+        self.assertIn('복습 간격이 자동으로', dlg.inner_text())
+        self.assertEqual(dlg.get_by_role('img').count(), 2)
+        dlg.get_by_role('button', name='튜토리얼 닫기', exact=True).click()
+
+        _open_nav_tab(page, '지문')
+        help_box = page.locator('main details.screen-help')
+        self.assertIsNone(help_box.get_attribute('open'))
+        help_box.get_by_text('지문 사용법', exact=True).click()
+        self.assertIn('전체 듣기는 첫 문장부터', help_box.inner_text())
+
+        dock = page.locator('.dock')
+        dock.get_by_role('button', name='체화', exact=True).click()
+        self.assertIsNone(help_box.get_attribute('open'))
+        summary = help_box.get_by_text('체화 사용법', exact=True)
+        summary.press('Space')
+        self.assertIsNotNone(help_box.get_attribute('open'))
+        self.assertIn('복습할 때가 된 표현을 먼저', help_box.inner_text())
+        self.assertTrue(dock.get_by_role('button', name='정답 보기', exact=True).is_visible())
+
+        _open_nav_tab(page, '유형연습')
+        self.assertIsNone(help_box.get_attribute('open'))
+        help_box.get_by_text('무작위 배열 사용법', exact=True).click()
+        self.assertIn('손잡이를 길게 누른 채 옮기세요', help_box.inner_text())
+        types = page.get_by_role('tablist', name='유형 선택')
+        types.get_by_role('button', name='어휘 변형', exact=True).click()
+        self.assertIsNone(help_box.get_attribute('open'))
+        help_box.get_by_text('어휘 변형 사용법', exact=True).click()
+        self.assertIn('모두 맞음으로 채점', help_box.inner_text())
+
 
 # ---------------------------------------------------------------------------
-# Feature F-10 Boundary & Negative Tests (T2-F10-01..10)
+# Feature F-10 Boundary & Negative Tests (T2-F10-01..11)
 # ---------------------------------------------------------------------------
 
 
 class TestT2F10MobileUxBoundary(E2ETestCase):
-    """T2-F10-01..10: Mobile layout, passage selection, and reading tools."""
+    """T2-F10-01..11: Mobile layout, passage selection, and reading tools."""
 
     def test_t2_f10_01_mobile_360_dock_fits_completely_without_clipping(self) -> None:
         """T2-F10-01: At 360x740, .dock fits inside [0..360] in reading, recall pre-reveal, and recall 4-rating states."""
@@ -651,6 +687,29 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
         self.assertEqual(sentence.locator('svg').count(), 0)
         sentence.get_by_role('button', name='promotional, 한글 뜻 보기', exact=True).tap()
         self.assertIn(f'{meaning} brochure', sentence.inner_text())
+
+    def test_t2_f10_11_reader_tools_keep_passage_position_and_underline_intact(self) -> None:
+        """Changing either reading tool keeps the passage in place and leaves descenders underlined."""
+        page = self.new_page(viewport=VIEWPORT_MOBILE_360, is_mobile=True, has_touch=True)
+        enter_app_as_guest(page, self.base_url)
+        _open_nav_tab(page, '지문')
+        picker = page.get_by_role('tablist', name='지문 선택')
+        picker.get_by_role('tab', name='41~42번', exact=True).tap()
+        sheet = page.locator('.sheet')
+        expression = page.get_by_role('button', name='표현 표시', exact=True)
+        listening = page.get_by_role('button', name='문장 듣기', exact=True)
+        before = sheet.bounding_box()
+        assert before is not None
+
+        for toolbar_button in (expression, listening, expression, listening):
+            toolbar_button.tap()
+            after = sheet.bounding_box()
+            assert after is not None
+            self.assertAlmostEqual(after['y'], before['y'], delta=0.5)
+            if expression.get_attribute('aria-pressed') == 'true':
+                for phrase in ('highlights', 'go against the predicted grain'):
+                    underline = sheet.get_by_text(phrase, exact=True)
+                    self.assertEqual(underline.evaluate('node => getComputedStyle(node).textDecorationSkipInk'), 'none')
 
     def test_t2_f10_04_mobile_390_primary_tap_targets_min_44px(self) -> None:
         """T2-F10-04: On 390x844 mobile, primary interactive touch targets meet >= 44px minimum size."""

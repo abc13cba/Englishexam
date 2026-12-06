@@ -3,6 +3,7 @@ import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronRight, HelpCircle, Moon, 
 import AccountSheet from './components/AccountSheet'
 import ArrangeSlots from './components/ArrangeSlots'
 import AuthScreen from './components/AuthScreen'
+import { ScreenHelp } from './components/ScreenHelp'
 import StudyExpression from './components/StudyExpression'
 import ToastContainer, { type ToastItem, type ToastKind } from './components/Toast'
 import TutorialModal, { CURRENT_TUTORIAL_VERSION } from './components/TutorialModal'
@@ -1089,7 +1090,6 @@ export default function App() {
   }
 
   const canListenBySentence = Boolean(availableAudio) && sentenceListening && !recallMode
-  const canShowExpressionMeanings = Boolean(readingRanges) && currentRecallCards.some((card) => card.meaning.trim())
 
   const sentencePlaybackControls = (index: number, text: string, hasGlossTargets: boolean) => {
     if (!canListenBySentence || !availableAudio) return { interaction: undefined, shortcut: null }
@@ -1260,6 +1260,7 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
       if (event.code === 'Space') {
+        if (event.target instanceof HTMLElement && event.target.closest('summary')) return
         event.preventDefault()
         setRevealed(true)
       } else if (event.code === 'Escape') {
@@ -1744,6 +1745,7 @@ export default function App() {
                 </div>
               </section>
             </div>
+            <ScreenHelp topic="home" />
           </>
         )}
 
@@ -1805,7 +1807,6 @@ export default function App() {
                     type="button"
                     className="tool-pill"
                     aria-pressed={showStudyExpressions}
-                    aria-describedby={canShowExpressionMeanings ? 'reader-interaction-guide' : undefined}
                     title="체화 표현에 밑줄을 긋고, 누르면 한글 뜻을 보여줍니다"
                     onClick={toggleStudyExpressions}
                   >
@@ -1817,7 +1818,7 @@ export default function App() {
                     type="button"
                     className="tool-pill"
                     aria-pressed={canListenBySentence}
-                    aria-describedby={canListenBySentence ? 'reader-interaction-guide' : undefined}
+                    title="영어 문장을 누르면 그 문장만 재생합니다"
                     disabled={!availableAudio}
                     onClick={toggleSentenceListening}
                   >
@@ -1830,16 +1831,7 @@ export default function App() {
               </div>
             </div>
 
-            {(canListenBySentence || canShowExpressionMeanings) && (
-              <p className="reader-interaction-guide" id="reader-interaction-guide" role="status">
-                {canListenBySentence && <Volume2 size={16} aria-hidden="true" />}
-                {canListenBySentence
-                  ? canShowExpressionMeanings
-                    ? '밑줄 친 표현은 뜻 보기, 영어 문장은 듣기'
-                    : '영어 문장을 누르면 그 문장만 재생돼요.'
-                  : '밑줄 친 표현을 누르면 뜻, 한 번 더 누르면 영어가 보여요.'}
-              </p>
-            )}
+            <ScreenHelp topic={recallMode ? 'recall' : 'passage'} />
 
             {grouping === 'paired' ? (
               <div ref={sheetRef} className={`sheet ${layout} paired ${showNumbers ? '' : 'hideN'}`}>
@@ -2041,6 +2033,8 @@ export default function App() {
                 })}
               </div>
             )}
+
+            <ScreenHelp topic={practiceTab} />
 
             <div className="card practice-card">
               {practiceTab === 'arr' && (() => {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { ScreenHelp } from './ScreenHelp'
 import { RotateCcw, Trash2, X } from 'lucide-react'
 import { levelTestBank, type LevelTestQuestion } from '../content/generated/index'
 import {
@@ -229,6 +230,7 @@ export default function VocabManagerModal({
 
         {tab === 'active' && (
           <div className="modal-body">
+            <ScreenHelp topic="vocabulary" />
             <div className="grade-bar">
               <div className="grade-bar-top">
                 <span className="label">내 어휘 등급 (1~{userGrade}등급 체화)</span>
@@ -294,6 +296,7 @@ export default function VocabManagerModal({
 
         {tab === 'trash' && (
           <div className="modal-body">
+            <ScreenHelp topic="trash" />
             <div className="trash-head">
               <span className="label">휴지통의 어휘는 복습 기록과 함께 되살릴 수 있습니다</span>
               {trashedCards.length > 0 && (
@@ -347,6 +350,7 @@ export default function VocabManagerModal({
 
         {tab === 'test' && (
           <div className="modal-body">
+            <ScreenHelp topic="level" />
             {!testDone ? (
               <div className="ltest">
                 <div className="ltest-meta">

@@ -4,6 +4,7 @@ import { ApiClientError, apiClient, type AdminUserSummary } from '../lib/apiClie
 import type { AuthState } from '../lib/authStore'
 import type { SyncStatus, SyncStatusKind } from '../lib/syncEngine'
 import type { ToastKind } from './Toast'
+import { ScreenHelp } from './ScreenHelp'
 
 export interface AccountSheetProps {
   auth: AuthState
@@ -335,6 +336,7 @@ export function AccountSheet({
 
         {!isAuthenticated ? (
           <div className="modal-body">
+            <ScreenHelp topic="login" />
             <div className="sheet-section">
               <div className="account-profile">
                 <div>
@@ -370,6 +372,7 @@ export function AccountSheet({
           </div>
         ) : tab === 'account' ? (
           <div className="modal-body">
+            <ScreenHelp topic="account" />
             <div className="sheet-section">
               <div className="account-profile">
                 <div className="account-id-block">
@@ -524,6 +527,7 @@ export function AccountSheet({
           </div>
         ) : (
           <div className="modal-body">
+            <ScreenHelp topic="admin" />
             <div className="sheet-section invite-box">
               <div className="invite-head">
                 <span className="label">그룹 초대코드</span>

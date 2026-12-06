@@ -5,6 +5,8 @@ import arrangeImage from '../assets/tutorial/arrange.png'
 import practiceImage from '../assets/tutorial/practice.png'
 import readingImage from '../assets/tutorial/reading.png'
 import recallImage from '../assets/tutorial/recall.png'
+import recallRatingImage from '../assets/tutorial/recall-rating.png'
+import { RECALL_OVERVIEW } from './ScreenHelp'
 
 export const CURRENT_TUTORIAL_VERSION = 1
 
@@ -13,35 +15,49 @@ export interface TutorialModalProps {
   onSkip: () => void
 }
 
-interface TutorialStep {
-  title: string
+interface TutorialVisual {
   image: string
   height: number
   annotations: { x: number; y: number; label: string }[]
   showMoveArrow?: boolean
 }
 
+interface TutorialStep extends TutorialVisual {
+  title: string
+  overview?: string
+  followup?: TutorialVisual
+}
+
 const STEPS: TutorialStep[] = [
   {
     title: '지문 골라 읽기',
     image: readingImage,
-    height: 533,
+    height: 550,
     annotations: [
       { x: 45.8, y: 3, label: '지문 탭 열기' },
-      { x: 20, y: 15, label: '모의고사 또는 교과서' },
-      { x: 15, y: 24.4, label: '지문 번호 고르기' },
-      { x: 45.6, y: 55.8, label: '표현 표시를 켜고 밑줄을 눌러 뜻 보기' },
-      { x: 66.1, y: 55.8, label: '문장 듣기를 켠 뒤 영어 문장 누르기' },
+      { x: 20, y: 14.6, label: '모의고사 또는 교과서' },
+      { x: 15, y: 23.9, label: '지문 번호 고르기' },
+      { x: 45.6, y: 54.2, label: '표현 표시를 켜고 밑줄을 눌러 뜻 보기' },
+      { x: 66.1, y: 54.2, label: '문장 듣기를 켠 뒤 영어 문장 누르기' },
     ],
   },
   {
     title: '뜻과 빈칸 복습하기',
     image: recallImage,
-    height: 311,
+    height: 131,
+    overview: RECALL_OVERVIEW,
     annotations: [
-      { x: 27, y: 81.5, label: '체화에서 해석 또는 빈칸' },
-      { x: 56, y: 81.5, label: '떠올린 뒤 정답 보기' },
+      { x: 27, y: 57, label: '체화에서 해석 또는 빈칸' },
+      { x: 56, y: 57, label: '떠올린 뒤 정답 보기' },
     ],
+    followup: {
+      image: recallRatingImage,
+      height: 95,
+      annotations: [
+        { x: 24.5, y: 38, label: '떠오르지 않았으면 다시' },
+        { x: 61.4, y: 38, label: '곧바로 떠올랐으면 쉬움' },
+      ],
+    },
   },
   {
     title: '유형연습 시작하기',
@@ -74,11 +90,26 @@ const STEPS: TutorialStep[] = [
   },
 ]
 
+function TutorialFigure({ visual, label, offset = 0 }: { visual: TutorialVisual; label: string; offset?: number }) {
+  return (
+    <div className="tut-visual">
+      <img src={visual.image} width={390} height={visual.height} alt={label} />
+      {visual.showMoveArrow && <span className="tut-move-arrow" aria-hidden="true" />}
+      {visual.annotations.map(({ x, y, label }, index) => (
+        <span key={label} className="tut-marker num" style={{ left: `${x}%`, top: `${y}%` }} aria-hidden="true">
+          {offset + index + 1}
+        </span>
+      ))}
+    </div>
+  )
+}
+
 export function TutorialModal({ onComplete, onSkip }: TutorialModalProps) {
   const [stepIndex, setStepIndex] = useState(0)
   const boxRef = useRef<HTMLDivElement | null>(null)
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const step = STEPS[stepIndex]
+  const annotations = [...step.annotations, ...(step.followup?.annotations ?? [])]
   const isFirst = stepIndex === 0
   const isLast = stepIndex === STEPS.length - 1
 
@@ -87,9 +118,9 @@ export function TutorialModal({ onComplete, onSkip }: TutorialModalProps) {
   }, [stepIndex])
 
   useEffect(() => {
-    for (const step of STEPS.slice(1)) {
+    for (const source of STEPS.slice(1).flatMap((step) => step.followup ? [step.image, step.followup.image] : [step.image])) {
       const image = new Image()
-      image.src = step.image
+      image.src = source
     }
   }, [])
 
@@ -137,17 +168,13 @@ export function TutorialModal({ onComplete, onSkip }: TutorialModalProps) {
         </div>
 
         <div className="modal-body" ref={bodyRef}>
-          <div className="tut-visual">
-            <img key={step.image} src={step.image} width={390} height={step.height} alt={`read:on 화면 예시 · ${step.title}`} />
-            {step.showMoveArrow && <span className="tut-move-arrow" aria-hidden="true" />}
-            {step.annotations.map(({ x, y, label }, index) => (
-              <span key={label} className="tut-marker num" style={{ left: `${x}%`, top: `${y}%` }} aria-hidden="true">
-                {index + 1}
-              </span>
-            ))}
-          </div>
+          {step.overview && <p className="tut-overview">{step.overview}</p>}
+          <TutorialFigure key={step.image} visual={step} label={`read:on 화면 예시 · ${step.title}`} />
+          {step.followup && (
+            <TutorialFigure visual={step.followup} label="정답을 본 뒤 고르는 체화 평가 버튼" offset={step.annotations.length} />
+          )}
           <ol className="tut-actions">
-            {step.annotations.map(({ label }) => <li key={label}>{label}</li>)}
+            {annotations.map(({ label }) => <li key={label}>{label}</li>)}
           </ol>
         </div>
 

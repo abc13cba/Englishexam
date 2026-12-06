@@ -213,7 +213,7 @@ class TestTier1F09Tutorial(E2ETestCase):
         )
 
     def test_t1_f09_05_tutorial_uses_annotated_screenshots_without_duplicate_home_button(self) -> None:
-        """T1-F09-05: One visible help entry opens five annotated product screenshots."""
+        """T1-F09-05: One visible help entry opens five annotated steps, with both recall states."""
         page = self.new_page(viewport=VIEWPORT_DESKTOP_1280)
         enter_app_as_guest(page, self.base_url, dismiss_tutorial=True)
 
@@ -224,9 +224,11 @@ class TestTier1F09Tutorial(E2ETestCase):
         dlg = _wait_for_tutorial_dialog(page, timeout_ms=4000)
         for step in range(1, 6):
             self.assertIn(f"{step} / 5", dlg.inner_text())
-            image = dlg.get_by_role("img")
-            image.evaluate("img => img.decode()")
-            self.assertGreater(image.evaluate("img => img.naturalWidth"), 0)
+            images = dlg.get_by_role("img")
+            self.assertEqual(images.count(), 2 if step == 2 else 1)
+            for image in images.all():
+                image.evaluate("img => img.decode()")
+                self.assertGreater(image.evaluate("img => img.naturalWidth"), 0)
             self.assertGreaterEqual(dlg.locator(".tut-marker").count(), 2)
             dlg.get_by_role("button", name="다음" if step < 5 else "시작하기", exact=True).click()
 
