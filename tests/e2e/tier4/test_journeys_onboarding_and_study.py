@@ -101,7 +101,10 @@ class TestTier4JourneysOnboardingAndStudy(E2ETestCase):
             self.assertEqual(me.status, 200)
             self.assertEqual(me.json_data["user"]["role"], "admin")
 
-            # 4) 5-step tutorial auto-opens and completes cleanly
+            # 4) First signup presents the invite code before opening the tutorial
+            initial_sheet = open_account_sheet(page)
+            self.assertIn("초기 관리자 그룹 초대코드", initial_sheet.inner_text())
+            initial_sheet.get_by_role("button", name="닫기", exact=True).click()
             tut_dlg = wait_for_tutorial_dialog(page, timeout_ms=5000)
             complete_tutorial_5_steps(page, dialog=tut_dlg)
             assert_viewport_health(page, label="T4-01 Admin Home Post-Tutorial")

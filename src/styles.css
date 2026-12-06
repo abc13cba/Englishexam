@@ -251,6 +251,7 @@ h2 {
 }
 
 .cta {
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -268,6 +269,7 @@ h2 {
 }
 
 .row {
+  min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -913,6 +915,11 @@ h2 {
   flex-wrap: wrap;
   gap: 8px 12px;
   margin-bottom: 16px;
+}
+
+.qmeta .question-type {
+  display: block;
+  margin-bottom: 4px;
 }
 
 .qmeta-right {

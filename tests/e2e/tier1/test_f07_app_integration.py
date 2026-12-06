@@ -45,7 +45,7 @@ def _extract_seen_title_ids(storage: dict[str, str]) -> list[str]:
     for k, v in storage.items():
         if not v:
             continue
-        if "seentitle" in k.lower():
+        if k.startswith("readon-seen-titles:") or "seentitle" in k.lower():
             try:
                 parsed = json.loads(v)
                 if isinstance(parsed, list):

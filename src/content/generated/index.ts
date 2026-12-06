@@ -1,11 +1,11 @@
-import type { TitleQuestion, VocabTransformMap } from './types'
-import { levelTestBank } from './levelTestBank'
-import { titleBankMockA } from './titleBankMockA'
-import { titleBankMockB } from './titleBankMockB'
-import { titleBankTextbook } from './titleBankTextbook'
-import { vocabTransformsMockA } from './vocabTransformsMockA'
-import { vocabTransformsMockB } from './vocabTransformsMockB'
-import { vocabTransformsTextbook } from './vocabTransformsTextbook'
+import type { TitleQuestion, VocabTransformMap } from './types.ts'
+import { levelTestBank } from './levelTestBank.ts'
+import { titleBankMockA } from './titleBankMockA.ts'
+import { titleBankMockB } from './titleBankMockB.ts'
+import { titleBankTextbook } from './titleBankTextbook.ts'
+import { vocabTransformsMockA } from './vocabTransformsMockA.ts'
+import { vocabTransformsMockB } from './vocabTransformsMockB.ts'
+import { vocabTransformsTextbook } from './vocabTransformsTextbook.ts'
 
 export {
   makeVocabTransformKey,
@@ -13,7 +13,7 @@ export {
   TITLE_STYLES,
   TRANSFORM_KINDS,
   TRAP_TYPES,
-} from './types'
+} from './types.ts'
 
 export type {
   GeneratedBanks,
@@ -28,7 +28,7 @@ export type {
   VocabTransformEntry,
   VocabTransformKey,
   VocabTransformMap,
-} from './types'
+} from './types.ts'
 
 export const vocabTransformsMock: VocabTransformMap = {
   ...vocabTransformsMockA,

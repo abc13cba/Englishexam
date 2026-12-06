@@ -1167,14 +1167,14 @@ def register_user_ui(
             raise AssertionError("Invite code input not found on AuthScreen during registration.")
         invite_input.fill(invite_code)
 
-    submit_btn = page.locator('form button[type="submit"]').or_(
-        page.get_by_role("button", name=re.compile(r"가입|회원가입|계정\s*만들기|시작", re.I))
-    )
+    auth_dialog = page.get_by_role("dialog", name="계정 로그인 및 회원가입")
+    submit_btn = auth_dialog.locator('form button[type="submit"]')
     if submit_btn.count() == 0:
         raise AssertionError("Registration submit button not found on AuthScreen.")
-    submit_btn.last.click()
+    submit_btn.click()
 
     try:
+        auth_dialog.wait_for(state="hidden", timeout=timeout_ms)
         _main_nav_locator(page).first.wait_for(state="visible", timeout=timeout_ms)
     except Exception as exc:
         body_snippet = page.locator("body").inner_text()[:400]
@@ -1216,14 +1216,14 @@ def login_user_ui(
         raise AssertionError("Login password input not found on AuthScreen.")
     pw_input.fill(password)
 
-    submit_btn = page.locator('form button[type="submit"]').or_(
-        page.get_by_role("button", name=re.compile(r"로그인", re.I))
-    )
+    auth_dialog = page.get_by_role("dialog", name="계정 로그인 및 회원가입")
+    submit_btn = auth_dialog.locator('form button[type="submit"]')
     if submit_btn.count() == 0:
         raise AssertionError("Login submit button not found on AuthScreen.")
-    submit_btn.last.click()
+    submit_btn.click()
 
     try:
+        auth_dialog.wait_for(state="hidden", timeout=timeout_ms)
         _main_nav_locator(page).first.wait_for(state="visible", timeout=timeout_ms)
     except Exception as exc:
         body_snippet = page.locator("body").inner_text()[:400]

@@ -384,12 +384,15 @@ export default function App() {
   const syncStatus = useSyncExternalStore(appSyncEngine.subscribe, appSyncEngine.getStatus)
 
   // Modal / overlay states
+  const [entryChoiceMade, setEntryChoiceMade] = useState(() => readTutorialSeenVersion('local') > 0)
   const [authScreenOpen, setAuthScreenOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [tutorialOpen, setTutorialOpen] = useState(false)
   const [tutorialSeenVersion, setTutorialSeenVersion] = useState<number>(() => readTutorialSeenVersion(ownerId))
   const [toasts, setToasts] = useState<ToastItem[]>([])
   const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
+  const showEntryAuth = auth.mode === 'guest' && !auth.isOffline && !entryChoiceMade
+  const showAuthScreen = showEntryAuth || authScreenOpen
 
   const dismissToast = useCallback((id: string) => {
     const timer = toastTimersRef.current.get(id)
@@ -711,7 +714,7 @@ export default function App() {
   useEffect(() => {
     if (
       auth.mode === 'loading' ||
-      authScreenOpen ||
+      showAuthScreen ||
       accountOpen ||
       modalTab !== null ||
       (auth.mode === 'authenticated' && auth.user && syncedUserId !== auth.user.id)
@@ -721,7 +724,7 @@ export default function App() {
     if (tutorialSeenVersion < CURRENT_TUTORIAL_VERSION) {
       setTutorialOpen(true)
     }
-  }, [auth.mode, auth.user, authScreenOpen, accountOpen, modalTab, syncedUserId, tutorialSeenVersion])
+  }, [auth.mode, auth.user, showAuthScreen, accountOpen, modalTab, syncedUserId, tutorialSeenVersion])
 
   const closeTutorial = useCallback(() => {
     setTutorialOpen(false)
@@ -734,6 +737,7 @@ export default function App() {
 
   const handleAuthenticated = useCallback(
     (result: { user: AuthUser; isRegister?: boolean; isFirstAdmin?: boolean; inviteCode?: string | null }) => {
+      setEntryChoiceMade(true)
       setAuthScreenOpen(false)
       if (result.isFirstAdmin && result.inviteCode) {
         setAccountOpen(true)
@@ -1399,7 +1403,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="top">
+      <header className="top" inert={auth.mode === 'loading' || showAuthScreen}>
         <button className="logo" onClick={() => navigate('home')}>
           <i aria-hidden="true" />
           read:on
@@ -1442,7 +1446,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="main">
+      <main className="main" inert={auth.mode === 'loading' || showAuthScreen}>
         {page === 'home' && (
           <>
             <div className="home-head">
@@ -2003,7 +2007,10 @@ export default function App() {
                 return (
                   <>
                     <div className="qmeta">
-                      <h2>{TITLE_PROMPT_BY_STYLE[ttlQ.style]}</h2>
+                      <h2>
+                        <span className="label question-type">제목·주장</span>
+                        {TITLE_PROMPT_BY_STYLE[ttlQ.style]}
+                      </h2>
                       <div className="qmeta-right">
                         <span className="subtabs" role="tablist" aria-label="제목·주장 언어">
                           <button
@@ -2202,9 +2209,7 @@ export default function App() {
                                 <span className={`vbadge ${slot.kind}`}>{TRANSFORM_LABEL[slot.kind]}</span>
                                 <span className="vpair">
                                   <span className="vshown">{slot.displayPhrase}</span>
-                                  <span className="varrow">
-                                    <ArrowRight size={13} strokeWidth={1.75} aria-hidden="true" />
-                                  </span>
+                                  <span className="varrow" aria-hidden="true">→</span>
                                   <strong>{slot.originalPhrase}</strong>
                                   <span className="vmean">{slot.meaning}</span>
                                 </span>
@@ -2460,13 +2465,14 @@ export default function App() {
         />
       )}
 
-      {authScreenOpen && (
+      {showAuthScreen && (
         <AuthScreen
           auth={auth}
-          onClose={() => setAuthScreenOpen(false)}
+          onClose={showEntryAuth ? undefined : () => setAuthScreenOpen(false)}
           onAuthenticated={handleAuthenticated}
           onContinueAsGuest={() => {
             authStore.enterGuestMode()
+            setEntryChoiceMade(true)
             setAuthScreenOpen(false)
           }}
         />

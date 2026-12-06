@@ -783,6 +783,7 @@ export function validateFullBanks(
 
   // RULE-3, RULE-4, RULE-5, RULE-6 across allVocabTransforms
   let vocabCandidateCount = 0
+  let phoneticArticleChecks = 0
   const globalSkewUsage = new Map<string, string[]>()
 
   for (const [key, entry] of Object.entries(allVocab)) {
@@ -871,6 +872,7 @@ export function validateFullBanks(
 
         // RULE-4: Phonetic a/an fit
         if (meta) {
+          phoneticArticleChecks += 1
           const artCheck = checkArticleFit(meta.sentence.en, meta.focus.phrase, cand)
           if (!artCheck.ok) {
             errors.push({
@@ -906,7 +908,9 @@ export function validateFullBanks(
   }
 
   // RULE-6: Global skew reuse cap <= 4
+  let maxSkewReuse = 0
   for (const [normSkew, usedKeys] of globalSkewUsage.entries()) {
+    maxSkewReuse = Math.max(maxSkewReuse, usedKeys.length)
     if (usedKeys.length > MAX_SKEW_REUSE) {
       const sample = usedKeys.slice(0, 6).join(', ')
       errors.push({
@@ -1559,6 +1563,8 @@ export function validateFullBanks(
       ...stats,
       vocabEntries: Object.keys(allVocab).length,
       vocabCandidates: vocabCandidateCount,
+      phoneticArticleChecks,
+      maxSkewReuse,
       titleMock: titleMock.length,
       titleTextbook: titleTextbook.length,
       titleTotal: allTitles.length,

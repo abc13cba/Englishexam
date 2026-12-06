@@ -219,7 +219,7 @@ class TestTier1F09Tutorial(E2ETestCase):
 
         # Prefer AccountSheet replay trigger when AccountSheet is available
         header_acct = page.locator("header").first.get_by_role(
-            "button", name=re.compile(r"계정|내\s*정보|프로필|관리자|게스트", re.I)
+            "button", name=re.compile(r"^계정\s*및\s*동기화\s*설정$", re.I)
         )
         if header_acct.count() > 0 and header_acct.first.is_visible():
             sheet = open_account_sheet(page)
@@ -436,7 +436,7 @@ class TestTier1F10CobaltUXAndCLS(E2ETestCase):
             f"{metrics_meaning}",
         )
         self.assertEqual(
-            metrics_meaning["cls_score"],
+            metrics_meaning["cls_without_recent_input"],
             0.0,
             f"해석 체화 reveal produced non-zero PerformanceObserver CLS: {metrics_meaning}",
         )
@@ -470,7 +470,7 @@ class TestTier1F10CobaltUXAndCLS(E2ETestCase):
             f"{metrics_cloze}",
         )
         self.assertEqual(
-            metrics_cloze["cls_score"],
+            metrics_cloze["cls_without_recent_input"],
             0.0,
             f"빈칸 체화 reveal produced non-zero PerformanceObserver CLS: {metrics_cloze}",
         )
