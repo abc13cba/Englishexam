@@ -2637,13 +2637,6 @@ h2 {
   transform: translateY(-50%) scale(0.96);
 }
 
-.auth-code-input {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  letter-spacing: 0.06em;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
 .auth-err {
   background: var(--err-bg);
   color: var(--err);
@@ -2812,40 +2805,6 @@ h2 {
 .sync-err {
   font-size: 12px;
   color: var(--err);
-}
-
-.invite-box.highlight {
-  background: var(--tint);
-  box-shadow: inset 0 0 0 1px var(--tint2);
-}
-
-.invite-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 8px;
-}
-
-.invite-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 20px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  color: var(--ink);
-  word-break: break-all;
-}
-
-.invite-custom-form {
-  display: flex;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.invite-custom-form .sel-input {
-  flex: 1;
-  min-width: 0;
 }
 
 .account-edit-form {
@@ -3152,7 +3111,6 @@ h2 {
     justify-content: flex-end;
   }
 
-  .invite-custom-form,
   .admin-reset-row {
     flex-wrap: wrap;
   }

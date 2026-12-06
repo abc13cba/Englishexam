@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { BookOpen, Copy, KeyRound, LogOut, RefreshCw, X } from 'lucide-react'
+import { BookOpen, KeyRound, LogOut, RefreshCw, X } from 'lucide-react'
 import { ApiClientError, apiClient, type AdminUserSummary } from '../lib/apiClient'
 import { authStore, type AuthState } from '../lib/authStore'
 import type { SyncStatus, SyncStatusKind } from '../lib/syncEngine'
@@ -19,41 +19,12 @@ export interface AccountSheetProps {
 
 type SheetTab = 'account' | 'admin'
 
-const CUSTOM_CODE_RE = /^[A-Z0-9_-]{4,32}$/
-
 const SYNC_LABELS: Record<SyncStatusKind, string> = {
   idle: '대기 중',
   syncing: '동기화 중...',
   synced: '동기화됨',
   offline: '오프라인',
   error: '동기화 오류',
-}
-
-async function copyTextToClipboard(text: string): Promise<boolean> {
-  try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-      return true
-    }
-  } catch {
-    // Fallback below
-  }
-  try {
-    if (typeof document === 'undefined') return false
-    const ta = document.createElement('textarea')
-    ta.value = text
-    ta.setAttribute('readonly', '')
-    ta.style.position = 'fixed'
-    ta.style.opacity = '0'
-    ta.style.pointerEvents = 'none'
-    document.body.appendChild(ta)
-    ta.select()
-    const ok = document.execCommand('copy')
-    document.body.removeChild(ta)
-    return ok
-  } catch {
-    return false
-  }
 }
 
 function formatTimestamp(iso: string | null): string {
@@ -108,9 +79,6 @@ export function AccountSheet({
   const [adminLoading, setAdminLoading] = useState(false)
   const [adminError, setAdminError] = useState<string | null>(null)
   const [adminUsers, setAdminUsers] = useState<AdminUserSummary[]>([])
-  const [inviteCode, setInviteCode] = useState<string>('')
-  const [customCode, setCustomCode] = useState('')
-  const [rotatingCode, setRotatingCode] = useState(false)
   const [resetTargetId, setResetTargetId] = useState<string | null>(null)
   const [resetPasswordVal, setResetPasswordVal] = useState('')
   const [busyUserId, setBusyUserId] = useState<string | null>(null)
@@ -142,7 +110,6 @@ export function AccountSheet({
     try {
       const res = await apiClient.adminListUsers()
       setAdminUsers(res.users)
-      setInviteCode(res.inviteCode)
     } catch (err) {
       setAdminError(extractErrorMessage(err, '관리자 정보를 불러오지 못했습니다.'))
     } finally {
@@ -155,15 +122,6 @@ export function AccountSheet({
       void loadAdminData()
     }
   }, [isAdmin, tab, loadAdminData])
-
-  const handleCopyCode = async (code: string) => {
-    const ok = await copyTextToClipboard(code)
-    if (ok) {
-      onNotify('success', '초대코드를 복사했습니다.')
-    } else {
-      onNotify('warn', `복사에 실패했습니다. 직접 복사해 주세요: ${code}`)
-    }
-  }
 
   const handleNicknameSubmit = async (event: FormEvent) => {
     event.preventDefault()
@@ -238,41 +196,6 @@ export function AccountSheet({
       setPwError(extractErrorMessage(err, '비밀번호 변경에 실패했습니다.'))
     } finally {
       setPwSubmitting(false)
-    }
-  }
-
-  const handleRotateRandom = async () => {
-    if (rotatingCode) return
-    setRotatingCode(true)
-    try {
-      const res = await apiClient.adminRotateInviteCode({})
-      setInviteCode(res.inviteCode)
-      onNotify('success', `새 초대코드가 발급되었습니다: ${res.inviteCode}`)
-    } catch (err) {
-      onNotify('error', extractErrorMessage(err, '초대코드 재발급에 실패했습니다.'))
-    } finally {
-      setRotatingCode(false)
-    }
-  }
-
-  const handleSetCustomCode = async (e: FormEvent) => {
-    e.preventDefault()
-    if (rotatingCode) return
-    const cleaned = customCode.trim().toUpperCase()
-    if (!CUSTOM_CODE_RE.test(cleaned)) {
-      onNotify('warn', '초대코드는 4~32자의 영문 대문자, 숫자, _, - 만 사용할 수 있습니다.')
-      return
-    }
-    setRotatingCode(true)
-    try {
-      const res = await apiClient.adminRotateInviteCode({ customCode: cleaned })
-      setInviteCode(res.inviteCode)
-      setCustomCode('')
-      onNotify('success', `초대코드를 ${res.inviteCode}(으)로 변경했습니다.`)
-    } catch (err) {
-      onNotify('error', extractErrorMessage(err, '초대코드 변경에 실패했습니다.'))
-    } finally {
-      setRotatingCode(false)
     }
   }
 
@@ -443,7 +366,7 @@ export function AccountSheet({
                       }}
                       disabled={savingNickname}
                     />
-                    <p id="nickname-help" className="grade-note">계정과 그룹 멤버 목록에 표시되는 이름이에요.</p>
+                    <p id="nickname-help" className="grade-note">계정과 사용자 목록에 표시되는 이름이에요.</p>
                   </div>
                   {nicknameError && <div className="auth-err" role="alert">{nicknameError}</div>}
                   <button
@@ -456,26 +379,6 @@ export function AccountSheet({
                 </form>
               )}
             </div>
-
-            {auth.bootstrapInviteCode && (
-              <div className="sheet-section invite-box highlight">
-                <div className="invite-head">
-                  <span className="label">초기 관리자 그룹 초대코드</span>
-                  <button
-                    type="button"
-                    className="mitem-btn primary"
-                    onClick={() => handleCopyCode(auth.bootstrapInviteCode!)}
-                  >
-                    <Copy size={14} strokeWidth={1.75} aria-hidden="true" />
-                    복사
-                  </button>
-                </div>
-                <div className="invite-code num">{auth.bootstrapInviteCode}</div>
-                <p className="grade-note">
-                  회원가입에는 코드가 필요 없어요. 관리자 탭에서 이 코드를 확인하고 변경할 수 있습니다.
-                </p>
-              </div>
-            )}
 
             <div className="sheet-section">
               <div className="sync-row">
@@ -600,75 +503,28 @@ export function AccountSheet({
         ) : (
           <div className="modal-body">
             <ScreenHelp topic="admin" />
-            <div className="sheet-section invite-box">
-              <div className="invite-head">
-                <span className="label">그룹 초대코드</span>
-                <div className="mitem-actions">
-                  <button
-                    type="button"
-                    className="mitem-btn primary"
-                    disabled={!inviteCode}
-                    onClick={() => handleCopyCode(inviteCode)}
-                  >
-                    <Copy size={14} strokeWidth={1.75} aria-hidden="true" />
-                    복사
-                  </button>
-                  <button
-                    type="button"
-                    className="mitem-btn"
-                    disabled={rotatingCode}
-                    onClick={handleRotateRandom}
-                  >
-                    <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
-                    {rotatingCode ? '변경 중...' : '랜덤 재발급'}
-                  </button>
+            {adminError && <div className="auth-err" role="alert">{adminError}</div>}
+            {[
+              { title: '내 정보', users: adminUsers.filter((user) => user.id === auth.user?.id) },
+              { title: '다른 사용자', users: adminUsers.filter((user) => user.id !== auth.user?.id) },
+            ].filter(({ title, users }) => title === '내 정보' || users.length > 0).map(({ title, users }) => (
+              <section key={title} className="sheet-section" aria-label={title}>
+                <div className="trash-head">
+                  <span className="label">{title}</span>
+                  {title === '내 정보' && (
+                    <button
+                      type="button"
+                      className="mitem-btn"
+                      disabled={adminLoading}
+                      onClick={() => void loadAdminData()}
+                    >
+                      <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
+                      {adminLoading ? '불러오는 중…' : '새로고침'}
+                    </button>
+                  )}
                 </div>
-              </div>
-              <div className="invite-code num">{inviteCode || (adminLoading ? '불러오는 중...' : '—')}</div>
-              <form className="invite-custom-form" onSubmit={handleSetCustomCode}>
-                <input
-                  type="text"
-                  className="sel-input auth-input auth-code-input"
-                  value={customCode}
-                  onChange={(e) => setCustomCode(e.target.value.toUpperCase())}
-                  placeholder="직접 코드 입력 (4~32자)"
-                  aria-label="커스텀 그룹 초대코드 입력"
-                  autoCapitalize="characters"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  disabled={rotatingCode}
-                />
-                <button type="submit" className="mitem-btn primary" disabled={rotatingCode || !customCode.trim()}>
-                  코드 변경
-                </button>
-              </form>
-            </div>
-
-            <div className="sheet-section">
-              <div className="trash-head">
-                <span className="label num">그룹 멤버 ({adminUsers.length}명)</span>
-                <button
-                  type="button"
-                  className="mitem-btn"
-                  disabled={adminLoading}
-                  onClick={() => void loadAdminData()}
-                >
-                  <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
-                  {adminLoading ? '새로고침...' : '새로고침'}
-                </button>
-              </div>
-
-              {adminError && (
-                <div className="auth-err" role="alert">
-                  {adminError}
-                </div>
-              )}
-
-              {!adminLoading && adminUsers.length === 0 && !adminError ? (
-                <p className="modal-empty">등록된 멤버가 없습니다.</p>
-              ) : (
                 <div className="mlist">
-                  {adminUsers.map((u) => {
+                  {users.map((u) => {
                     const isSelf = u.id === auth.user?.id
                     const isResetting = resetTargetId === u.id
                     const isBusy = busyUserId === u.id
@@ -686,28 +542,29 @@ export function AccountSheet({
                               최근 로그인 {formatTimestamp(u.lastLoginAt)} · 동기화 {formatTimestamp(u.syncedAt)}
                             </div>
                           </div>
-                          <div className="mitem-actions">
-                            <button
-                              type="button"
-                              className="mitem-btn"
-                              disabled={isBusy}
-                              onClick={() => {
-                                setResetTargetId(isResetting ? null : u.id)
-                                setResetPasswordVal('')
-                              }}
-                            >
-                              {isResetting ? '취소' : '비번 초기화'}
-                            </button>
-                            <button
-                              type="button"
-                              className={`mitem-btn ${u.disabled ? 'primary' : 'danger'}`}
-                              disabled={isSelf || isBusy}
-                              title={isSelf ? '본인 계정은 비활성화할 수 없습니다' : undefined}
-                              onClick={() => void handleToggleDisabled(u)}
-                            >
-                              {u.disabled ? '활성화' : '비활성화'}
-                            </button>
-                          </div>
+                          {!isSelf && (
+                            <div className="mitem-actions">
+                              <button
+                                type="button"
+                                className="mitem-btn"
+                                disabled={isBusy}
+                                onClick={() => {
+                                  setResetTargetId(isResetting ? null : u.id)
+                                  setResetPasswordVal('')
+                                }}
+                              >
+                                {isResetting ? '취소' : '비번 초기화'}
+                              </button>
+                              <button
+                                type="button"
+                                className={`mitem-btn ${u.disabled ? 'primary' : 'danger'}`}
+                                disabled={isBusy}
+                                onClick={() => void handleToggleDisabled(u)}
+                              >
+                                {u.disabled ? '활성화' : '비활성화'}
+                              </button>
+                            </div>
+                          )}
                         </div>
 
                         {isResetting && (
@@ -735,8 +592,8 @@ export function AccountSheet({
                     )
                   })}
                 </div>
-              )}
-            </div>
+              </section>
+            ))}
           </div>
         )}
       </div>

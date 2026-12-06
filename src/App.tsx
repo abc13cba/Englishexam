@@ -853,11 +853,10 @@ export default function App() {
   }, [ownerId, scheduleSyncForOwner, tutorialSeenVersion])
 
   const handleAuthenticated = useCallback(
-    (result: { user: AuthUser; isRegister?: boolean; isFirstAdmin?: boolean; inviteCode?: string | null }) => {
+    (result: { user: AuthUser; isRegister?: boolean; isFirstAdmin?: boolean }) => {
       setEntryChoiceMade(true)
       setAuthScreenOpen(false)
-      if (result.isFirstAdmin && result.inviteCode) {
-        setAccountOpen(true)
+      if (result.isFirstAdmin) {
         pushToast('success', '관리자 계정이 생성되었습니다.')
       } else if (result.isRegister) {
         pushToast('success', `${result.user.displayName}님, 가입이 완료되었습니다.`)

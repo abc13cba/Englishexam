@@ -54,8 +54,8 @@ class TestTier4JourneysOnboardingAndStudy(E2ETestCase):
     """Tier 4 real-world journeys T4-01 through T4-04."""
 
     @requires_fresh_db
-    def test_t4_01_admin_first_time_onboarding_and_group_setup(self) -> None:
-        """T4-01: Fresh D1 -> First user auto-admin (no invite code) -> 5-step tutorial -> AccountSheet invite rotation."""
+    def test_t4_01_admin_first_time_onboarding_and_user_list(self) -> None:
+        """T4-01: Fresh D1 -> First user auto-admin (no invite code) -> 5-step tutorial -> AccountSheet user list."""
         with self.ephemeral_server() as srv:
             self.require_api(srv)
             anon_api = self.new_api_client(srv.base_url)
@@ -101,10 +101,6 @@ class TestTier4JourneysOnboardingAndStudy(E2ETestCase):
             self.assertEqual(me.status, 200)
             self.assertEqual(me.json_data["user"]["role"], "admin")
 
-            # 4) First signup presents the invite code before opening the tutorial
-            initial_sheet = open_account_sheet(page)
-            self.assertIn("초기 관리자 그룹 초대코드", initial_sheet.inner_text())
-            initial_sheet.get_by_role("button", name="닫기", exact=True).click()
             tut_dlg = wait_for_tutorial_dialog(page, timeout_ms=5000)
             complete_tutorial_5_steps(page, dialog=tut_dlg)
             assert_viewport_health(page, label="T4-01 Admin Home Post-Tutorial")
@@ -114,63 +110,24 @@ class TestTier4JourneysOnboardingAndStudy(E2ETestCase):
             page.get_by_role("navigation", name="주요 메뉴").first.wait_for(state="visible", timeout=10000)
             assert_tutorial_not_open(page, wait_ms=1200)
 
-            # 6) Open AccountSheet -> verify initial invite code & self in member list -> rotate invite code via UI
-            initial_admin_data = admin_api.get("/api/admin/users").json_data
-            initial_code = initial_admin_data.get("inviteCode")
-            self.assertTrue(initial_code, "Initial admin inviteCode must be non-empty.")
-
             sheet = open_account_sheet(page, timeout_ms=8000)
             sheet.get_by_role("tab", name="관리자", exact=True).click()
-            sheet.get_by_text(initial_code, exact=True).wait_for()
-            sheet_text = sheet.inner_text()
-            self.assertIn(
-                initial_code,
-                sheet_text,
-                f"AccountSheet must display active inviteCode {initial_code!r}: {sheet_text[:400]}",
-            )
-            self.assertTrue(
-                admin_user in sheet_text or "스터디장" in sheet_text,
-                f"Admin member list in AccountSheet must show self ({admin_user!r}/'스터디장'): {sheet_text[:400]}",
-            )
+            own = sheet.get_by_role("region", name="내 정보", exact=True)
+            own.get_by_text(f"@{admin_user}", exact=True).wait_for()
+            self.assertNotIn("그룹", sheet.inner_text())
+            self.assertFalse(sheet.get_by_role("region", name="다른 사용자", exact=True).is_visible())
 
-            rotate_btn = sheet.get_by_role("button", name=re.compile(r"재발급|새\s*코드|회전|변경|생성"))
-            self.assertGreater(
-                rotate_btn.count(),
-                0,
-                f"Admin AccountSheet must expose invite-code rotation button: {sheet_text[:400]}",
-            )
-            rotate_btn.first.click()
-            page.wait_for_timeout(600)
-
-            # Fetch updated invite code from API and verify it is displayed in AccountSheet & works for next user
-            updated_admin_data = admin_api.get("/api/admin/users").json_data
-            rotated_code = updated_admin_data.get("inviteCode")
-            self.assertTrue(
-                rotated_code and rotated_code != initial_code,
-                f"Clicking rotate must generate a new inviteCode distinct from {initial_code!r}, got {rotated_code!r}",
-            )
-            self.assertIn(
-                rotated_code,
-                sheet.inner_text(),
-                f"AccountSheet must display rotated invite code {rotated_code!r}.",
-            )
-
-            # Confirm rotated code works for a friend registration
-            friend_api = self.new_api_client(srv.base_url)
-            friend_reg = friend_api.post(
-                "/api/auth/register",
-                json_body={
-                    "username": self.unique_username("fr01"),
-                    "displayName": "친구1",
-                    "password": "1234",
-                    "inviteCode": rotated_code,
-                },
-            )
-            self.assertEqual(
-                friend_reg.status,
-                201,
-                f"Friend registration with rotated invite code failed: {friend_reg.status} {friend_reg.text[:300]}",
-            )
+            friend = self.new_api_client(srv.base_url)
+            friend_user = self.unique_username("fr01")
+            registered = friend.post("/api/auth/register", json_body={
+                "username": friend_user, "displayName": "친구1", "password": "1234",
+            })
+            self.assertEqual(registered.status, 201, registered.text)
+            own.get_by_role("button", name="새로고침", exact=True).click()
+            others = sheet.get_by_role("region", name="다른 사용자", exact=True)
+            others.get_by_text(f"@{friend_user}", exact=True).wait_for()
+            self.assertTrue(others.get_by_role("button", name="비번 초기화", exact=True).is_visible())
+            self.assertTrue(others.get_by_role("button", name="비활성화", exact=True).is_visible())
 
     def test_t4_02_friend_joins_invite_code_and_full_mobile_study_session(self) -> None:
         """T4-02 (390x844): Friend joins via invite code + Korean/mixed-case name + 4-char PIN -> Tutorial -> Level Test -> Recall -> Trash/Restore -> Home."""

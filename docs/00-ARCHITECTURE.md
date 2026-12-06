@@ -85,7 +85,7 @@
   - Cloudflare D1 SQLite(`binding: "DB"`, `database_name: "englishexam-db"`)를 사용하며, 콜드 스타트 시 멱등 `ensureSchema(db)`가 `migrations/0001_init.sql`과 동일한 스키마를 자동 보장합니다.
 - **~10명 소규모 그룹 인증**:
   - 아이디와 비밀번호/PIN(4자 이상, WebCrypto `PBKDF2-SHA256` 100k iter + 16B salt)으로 가입하고 로그인합니다. D1 세션 기반 `HttpOnly; SameSite=Lax` 쿠키(30일 TTL, HTTPS `Secure`) 및 로그인 레이트 리밋을 적용합니다.
-  - 최초 가입자는 자동으로 `role = 'admin'`을 부여받아 앱 내에서 초대코드 조회·복사·재발급, 멤버 비활성화, 친구 비밀번호 초기화를 처리할 수 있습니다.
+  - 최초 가입자는 자동으로 `role = 'admin'`을 부여받아 앱 내에서 사용자 정보 확인, 계정 비활성화, 비밀번호 초기화를 처리할 수 있습니다.
   - 비로그인 게스트(`local`) 모드도 그대로 지원하며, 최초 로그인 시 `local` 네임스페이스의 학습 기록을 계정으로 1회 무손실 병합합니다.
 - **오프라인 우선 동기화**:
   - 6개 FSRS 파이프라인(`recall-meaning`, `recall-cloze`, `title-en`, `title-ko`, `vocab-transform`, `arrange`)과 사용자 상태(`userGrade`, `customFocus`, `trash`, `dailyNew`, `dailyActivity`, `uiPrefs`, `tutorialSeenVersion`, `seenTitleIds`)를 `ownerId`(`user.id` 또는 `'local'`) 단위로 `localStorage`에 우선 저장합니다.

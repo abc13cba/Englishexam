@@ -35,7 +35,7 @@
   - Cloudflare D1 SQLite(`binding: "DB"`, `database_name: "englishexam-db"`)를 사용하며, 콜드 스타트 시 멱등 `ensureSchema(db)`가 `migrations/0001_init.sql`과 동일한 테이블을 자동 초기화합니다.
 - **공개 회원가입과 비밀번호(PIN) 인증**:
   - 아이디와 비밀번호/PIN(4자 이상, WebCrypto `PBKDF2-SHA256` 100k iter + 16B salt) + D1 세션 기반 `HttpOnly; SameSite=Lax` 쿠키(30일 TTL, HTTPS `Secure`) + 로그인 레이트 리밋.
-  - 최초 가입 계정에 자동으로 `admin` 권한을 부여해 앱 내 계정 시트에서 초대코드 확인·복사·재발급, 멤버 비활성화, 친구 비밀번호 초기화를 바로 처리할 수 있습니다.
+  - 최초 가입 계정에 자동으로 `admin` 권한을 부여해 앱 내 계정 시트에서 사용자 정보 확인, 계정 비활성화, 비밀번호 초기화를 바로 처리할 수 있습니다.
   - 비로그인 게스트(`local`) 모드를 지원하며, 첫 로그인 시 `local` 학습 기록을 계정으로 1회 무손실 자동 병합합니다.
 - **오프라인 우선 동기화**:
   - 모든 6개 FSRS 파이프라인과 사용자 상태를 `ownerId`(`user.id` 또는 `'local'`) 단위로 `localStorage`에 우선 저장하고, 3초 디바운스 및 페이지 종료(`keepalive`) `PUT /api/sync`로 서버와 카드별 `last_review` 타임스탬프 기준 결정적 병합을 수행합니다.

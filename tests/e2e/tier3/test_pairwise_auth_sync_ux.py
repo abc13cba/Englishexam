@@ -625,14 +625,11 @@ class TestTier3PairwiseAuthSyncUX(E2ETestCase):
         sheet_text = sheet.inner_text()
         self.assertRegex(sheet_text, r"튜토리얼|사용법", f"AccountSheet must offer tutorial replay: {sheet_text[:300]}")
         self.assertRegex(sheet_text, r"로그아웃", f"AccountSheet must offer logout button: {sheet_text[:300]}")
-        if is_admin and admin_info.get("inviteCode"):
+        if is_admin:
             sheet.get_by_role("tab", name="관리자", exact=True).click()
-            sheet.get_by_text(admin_info["inviteCode"], exact=True).wait_for()
-            self.assertIn(
-                admin_info["inviteCode"],
-                sheet.inner_text(),
-                "Admin AccountSheet must display the active invite code under 관리자.",
-            )
+            own = sheet.get_by_role("region", name="내 정보", exact=True)
+            own.get_by_text(f"@{admin_info['username']}", exact=True).wait_for()
+            self.assertNotIn("그룹", sheet.inner_text())
 
         primary_sheet_btns = sheet.get_by_role("button", name=re.compile(r"튜토리얼|로그아웃|재발급|복사|저장|변경"))
         assert_min_tap_targets(page, primary_sheet_btns, min_px=44.0, label="T3-14 AccountSheet primary buttons 360px")
