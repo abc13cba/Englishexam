@@ -3,6 +3,7 @@ import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronRight, HelpCircle, Moon, 
 import AccountSheet from './components/AccountSheet'
 import ArrangeSlots from './components/ArrangeSlots'
 import AuthScreen from './components/AuthScreen'
+import StudyExpression from './components/StudyExpression'
 import ToastContainer, { type ToastItem, type ToastKind } from './components/Toast'
 import TutorialModal, { CURRENT_TUTORIAL_VERSION } from './components/TutorialModal'
 import VocabManagerModal, { type ModalTab } from './components/VocabManagerModal'
@@ -361,28 +362,29 @@ function buildVocQuestion(
   }
 }
 
-type ExpressionRange = { start: number; end: number }
+type ExpressionRange = { start: number; end: number; id: string; meaning: string; priority: number }
 
 function studyExpressionRanges(passage: Passage, cards: RecallCard[]) {
   const bySentence = new Map<number, ExpressionRange[]>()
-  for (const { sentenceIndex, phrase } of cards) {
+  for (const card of cards) {
+    const { sentenceIndex, phrase } = card
     const start = passage.sentences[sentenceIndex].en.indexOf(phrase)
     if (start < 0) continue
-    const range = { start, end: start + phrase.length }
+    const meaning = card.meaning.trim()
+    const priority = meaning ? (card.custom ? 2 : 1) : 0
+    const range = { start, end: start + phrase.length, id: `${card.pipeline}:${card.cardId}`, meaning, priority }
     const ranges = bySentence.get(sentenceIndex)
     if (ranges) ranges.push(range)
     else bySentence.set(sentenceIndex, [range])
   }
 
   for (const [sentenceIndex, ranges] of bySentence) {
-    ranges.sort((a, b) => a.start - b.start)
-    const merged: ExpressionRange[] = []
+    ranges.sort((a, b) => b.priority - a.priority || (b.end - b.start) - (a.end - a.start) || a.start - b.start)
+    const visible: ExpressionRange[] = []
     for (const range of ranges) {
-      const previous = merged.at(-1)
-      if (previous && range.start < previous.end) previous.end = Math.max(previous.end, range.end)
-      else merged.push(range)
+      if (!visible.some((other) => range.start < other.end && other.start < range.end)) visible.push(range)
     }
-    bySentence.set(sentenceIndex, merged)
+    bySentence.set(sentenceIndex, visible.sort((a, b) => a.start - b.start))
   }
   return bySentence
 }
@@ -391,10 +393,10 @@ function renderStudyExpressions(sentence: string, ranges?: ExpressionRange[]) {
   if (!ranges?.length) return sentence
   return (
     <>
-      {ranges.map(({ start, end }, idx) => (
-        <Fragment key={start}>
+      {ranges.map(({ start, end, id, meaning }, idx) => (
+        <Fragment key={id}>
           {sentence.slice(ranges[idx - 1]?.end ?? 0, start)}
-          <span className="study-underline">{sentence.slice(start, end)}</span>
+          <StudyExpression expression={sentence.slice(start, end)} meaning={meaning} />
         </Fragment>
       ))}
       {sentence.slice(ranges[ranges.length - 1].end)}
@@ -1087,28 +1089,53 @@ export default function App() {
   }
 
   const canListenBySentence = Boolean(availableAudio) && sentenceListening && !recallMode
+  const canShowExpressionMeanings = Boolean(readingRanges) && currentRecallCards.some((card) => card.meaning.trim())
 
-  const sentencePlaybackProps = (index: number, text: string) => {
-    if (!canListenBySentence || !availableAudio) return undefined
+  const sentencePlaybackControls = (index: number, text: string, hasGlossTargets: boolean) => {
+    if (!canListenBySentence || !availableAudio) return { interaction: undefined, shortcut: null }
     const active = playback?.mode === 'sentence' && playback.index === index
     const listen = () => {
       if (active) stopAudio()
       else void playAudio(availableAudio, index)
     }
+    const label = `${index + 1}번 문장 듣기. ${text}`
+    const onClick = () => {
+      const selection = window.getSelection()
+      if (!selection || selection.isCollapsed) listen()
+    }
+    if (hasGlossTargets) {
+      return {
+        interaction: { onClick },
+        shortcut: (
+          <button
+            type="button"
+            className="sentence-audio-shortcut"
+            aria-label={label}
+            aria-pressed={active}
+            onClick={(event) => {
+              event.stopPropagation()
+              listen()
+            }}
+          >
+            <Volume2 size={15} aria-hidden="true" />
+          </button>
+        ),
+      }
+    }
     return {
-      role: 'button',
-      tabIndex: 0,
-      'aria-label': `${index + 1}번 문장 듣기. ${text}`,
-      'aria-pressed': active,
-      onClick: () => {
-        const selection = window.getSelection()
-        if (!selection || selection.isCollapsed) listen()
+      interaction: {
+        role: 'button',
+        tabIndex: 0,
+        'aria-label': label,
+        'aria-pressed': active,
+        onClick,
+        onKeyDown: (event: ReactKeyboardEvent<HTMLSpanElement>) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return
+          event.preventDefault()
+          if (!event.repeat) listen()
+        },
       },
-      onKeyDown: (event: ReactKeyboardEvent<HTMLSpanElement>) => {
-        if (event.key !== 'Enter' && event.key !== ' ') return
-        event.preventDefault()
-        if (!event.repeat) listen()
-      },
+      shortcut: null,
     }
   }
 
@@ -1780,7 +1807,8 @@ export default function App() {
                     type="button"
                     className="tool-pill"
                     aria-pressed={showStudyExpressions}
-                    title="체화 목록의 표현에 밑줄을 표시합니다"
+                    aria-describedby={canShowExpressionMeanings ? 'reader-interaction-guide' : undefined}
+                    title="체화 표현에 밑줄을 긋고, 누르면 한글 뜻을 보여줍니다"
                     onClick={toggleStudyExpressions}
                   >
                     표현 표시
@@ -1791,7 +1819,7 @@ export default function App() {
                     type="button"
                     className="tool-pill"
                     aria-pressed={canListenBySentence}
-                    aria-describedby={canListenBySentence ? 'sentence-listening-guide' : undefined}
+                    aria-describedby={canListenBySentence ? 'reader-interaction-guide' : undefined}
                     disabled={!availableAudio}
                     onClick={toggleSentenceListening}
                   >
@@ -1804,9 +1832,14 @@ export default function App() {
               </div>
             </div>
 
-            {canListenBySentence && (
-              <p className="sentence-listening-guide" id="sentence-listening-guide" role="status">
-                <Volume2 size={16} aria-hidden="true" /> 영어 문장을 누르면 그 문장만 재생돼요.
+            {(canListenBySentence || canShowExpressionMeanings) && (
+              <p className="reader-interaction-guide" id="reader-interaction-guide" role="status">
+                {canListenBySentence && <Volume2 size={16} aria-hidden="true" />}
+                {canListenBySentence
+                  ? canShowExpressionMeanings
+                    ? '밑줄 친 표현은 뜻 보기, 영어 문장은 듣기'
+                    : '영어 문장을 누르면 그 문장만 재생돼요.'
+                  : '밑줄 친 표현을 누르면 뜻, 한 번 더 누르면 영어가 보여요.'}
               </p>
             )}
 
@@ -1815,6 +1848,8 @@ export default function App() {
                 {currentPassage.sentences.map((sentence, idx) => {
                   const isRecallSentence = activeRecallCard?.sentenceIndex === idx
                   const isPlayingSentence = audioSentenceIndex === idx
+                  const ranges = readingRanges?.get(idx)
+                  const controls = sentencePlaybackControls(idx, sentence.en, Boolean(ranges?.some((range) => range.meaning)))
                   const mode = !isRecallSentence
                     ? 'plain'
                     : recallStyle === 'meaning'
@@ -1838,10 +1873,11 @@ export default function App() {
                           <span
                             className={`s${canListenBySentence ? ' sentence-listen-target' : ''}`}
                             data-sidx={idx}
-                            {...sentencePlaybackProps(idx, sentence.en)}
+                            {...controls.interaction}
                           >
                             <span className="n num">{idx + 1}</span>
-                            {renderPhraseParts(sentence.en, activeRecallCard?.phrase ?? '', mode, readingRanges?.get(idx))}
+                            {controls.shortcut}
+                            {renderPhraseParts(sentence.en, activeRecallCard?.phrase ?? '', mode, ranges)}
                             {isRecallSentence && activeRecallCard.meaning && (
                               <span
                                 className={`mtag ${revealed ? 'reveal' : 'is-hidden'}`}
@@ -1872,6 +1908,8 @@ export default function App() {
                     {currentPassage.sentences.map((sentence, idx) => {
                       const isRecallSentence = activeRecallCard?.sentenceIndex === idx
                       const isPlayingSentence = audioSentenceIndex === idx
+                      const ranges = readingRanges?.get(idx)
+                      const controls = sentencePlaybackControls(idx, sentence.en, Boolean(ranges?.some((range) => range.meaning)))
                       const mode = !isRecallSentence
                         ? 'plain'
                         : recallStyle === 'meaning'
@@ -1886,10 +1924,11 @@ export default function App() {
                             data-sidx={idx}
                             data-active-sidx={idx}
                             className={`s ${isRecallSentence ? 'cur' : ''} ${isPlayingSentence ? 'play' : ''}${canListenBySentence ? ' sentence-listen-target' : ''}`}
-                            {...sentencePlaybackProps(idx, sentence.en)}
+                            {...controls.interaction}
                           >
                             <span className="n num">{idx + 1}</span>
-                            {renderPhraseParts(sentence.en, activeRecallCard?.phrase ?? '', mode, readingRanges?.get(idx))}
+                            {controls.shortcut}
+                            {renderPhraseParts(sentence.en, activeRecallCard?.phrase ?? '', mode, ranges)}
                             {isRecallSentence && activeRecallCard.meaning && (
                               <span
                                 className={`mtag ${revealed ? 'reveal' : 'is-hidden'}`}

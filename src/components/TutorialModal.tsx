@@ -25,12 +25,12 @@ const STEPS: TutorialStep[] = [
   {
     title: '지문 골라 읽기',
     image: readingImage,
-    height: 533,
+    height: 534,
     annotations: [
       { x: 45.8, y: 3, label: '지문 탭 열기' },
       { x: 20, y: 15, label: '모의고사 또는 교과서' },
       { x: 15, y: 24.4, label: '지문 번호 고르기' },
-      { x: 45.6, y: 55.8, label: '표현 표시로 본문에 밑줄 긋기' },
+      { x: 45.6, y: 55.8, label: '표현 표시를 켜고 밑줄을 눌러 뜻 보기' },
       { x: 66.1, y: 55.8, label: '문장 듣기를 켠 뒤 영어 문장 누르기' },
     ],
   },

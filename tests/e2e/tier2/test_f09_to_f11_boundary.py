@@ -1,8 +1,8 @@
-"""Tier 2 E2E Boundary, Corner & Negative Tests — Features F-09, F-10, F-11 (19 tests).
+"""Tier 2 E2E Boundary, Corner & Negative Tests — Features F-09, F-10, F-11 (20 tests).
 
 Covers:
 - T2-F09-01..05: Tutorial Step 1 skip persistence, Step 1/Step 5 button bounds, AuthScreen non-blocking, replay state preservation, rapid clicks
-- T2-F10-01..09: Mobile layout, passage switching, reader preferences, and audio playback
+- T2-F10-01..10: Mobile layout, passage switching, reader preferences, audio, and inline meanings
 - T2-F11-01..05: Unknown /api/* JSON 404, wrong HTTP method 405/404, corrupt localStorage resilience, dist zero Supabase strings, 5-way concurrent PUT /api/sync
 """
 
@@ -280,12 +280,12 @@ class TestT2F09TutorialBoundary(E2ETestCase):
 
 
 # ---------------------------------------------------------------------------
-# Feature F-10 Boundary & Negative Tests (T2-F10-01..09)
+# Feature F-10 Boundary & Negative Tests (T2-F10-01..10)
 # ---------------------------------------------------------------------------
 
 
 class TestT2F10MobileUxBoundary(E2ETestCase):
-    """T2-F10-01..09: Mobile layout, passage selection, and reading tools."""
+    """T2-F10-01..10: Mobile layout, passage selection, and reading tools."""
 
     def test_t2_f10_01_mobile_360_dock_fits_completely_without_clipping(self) -> None:
         """T2-F10-01: At 360x740, .dock fits inside [0..360] in reading, recall pre-reveal, and recall 4-rating states."""
@@ -574,6 +574,65 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
         self.assertAlmostEqual(page.evaluate('window.audioStarts.at(-1).duration'), cues[1])
         dock.get_by_role('button', name='체화', exact=True).tap()
         self.assertEqual(active.count(), 0)
+
+    def test_t2_f10_10_inline_meaning_prefers_custom_text_and_leaves_audio_separate(self) -> None:
+        """A user's meaning replaces its exact phrase until dismissed, including alongside sentence audio."""
+        page = self.new_page(viewport=VIEWPORT_MOBILE_360, is_mobile=True, has_touch=True)
+        enter_app_as_guest(page, self.base_url)
+        _open_nav_tab(page, '지문')
+
+        sentence = page.locator('.sheet [data-sidx="1"]')
+        sentence.evaluate('''(node) => {
+            const wanted = 'promotional';
+            const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+            while (walker.nextNode()) {
+                const text = walker.currentNode;
+                const start = text.textContent.indexOf(wanted);
+                if (start < 0) continue;
+                const range = document.createRange();
+                range.setStart(text, start);
+                range.setEnd(text, start + wanted.length);
+                const selection = window.getSelection();
+                selection.removeAllRanges();
+                selection.addRange(range);
+                return;
+            }
+            throw Error('Expression not found');
+        }''')
+        meaning = '내가 입력한 홍보용'
+        page.get_by_placeholder('뜻 입력 (선택)').fill(meaning)
+        page.get_by_role('button', name=re.compile(r'해석 추가')).click()
+        page.get_by_role('button', name='표현 표시', exact=True).tap()
+
+        english = sentence.get_by_role('button', name='promotional, 한글 뜻 보기', exact=True)
+        korean = sentence.get_by_role('button', name=f'{meaning}, 영어로 돌아가기', exact=True)
+        english.tap()
+        self.assertEqual(korean.inner_text(), meaning)
+        self.assertIn(f'{meaning} brochure', sentence.inner_text())
+        page.wait_for_timeout(4200)
+        self.assertTrue(korean.is_visible())
+        korean.tap()
+        self.assertEqual(english.inner_text(), 'promotional')
+
+        page.get_by_role('button', name='문장 듣기', exact=True).tap()
+        english.focus()
+        english.press('Enter')
+        self.assertTrue(korean.is_visible())
+        dock = page.locator('.dock')
+        self.assertTrue(dock.get_by_role('button', name='전체 듣기', exact=True).is_visible())
+        self.assertEqual(sentence.locator('[role="button"] [role="button"]').count(), 0)
+
+        shortcut = sentence.get_by_role('button', name=re.compile(r'^2번 문장 듣기'))
+        shortcut.tap()
+        stop = dock.get_by_role('button', name='음성 정지', exact=True)
+        stop.wait_for(state='visible')
+        stop.tap()
+        self.assertTrue(korean.is_visible())
+
+        dock.get_by_role('button', name='보기 방식 전환').tap()
+        sentence = page.locator('.sheet [data-sidx="1"]')
+        sentence.get_by_role('button', name='promotional, 한글 뜻 보기', exact=True).tap()
+        self.assertIn(f'{meaning} brochure', sentence.inner_text())
 
     def test_t2_f10_04_mobile_390_primary_tap_targets_min_44px(self) -> None:
         """T2-F10-04: On 390x844 mobile, primary interactive touch targets meet >= 44px minimum size."""
