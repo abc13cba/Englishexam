@@ -13,6 +13,7 @@
     {
       "binding": "DB",
       "database_name": "englishexam-db",
+      "database_id": "ac22ba25-824a-4b6f-8581-61ab89d39cf1",
       "migrations_dir": "migrations"
     }
   ]
