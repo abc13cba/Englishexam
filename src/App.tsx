@@ -1551,7 +1551,7 @@ export default function App() {
                 <div>
                   <button className="row" onClick={() => startPractice('arr')}>
                     <span>무작위 배열</span>
-                    <span>문장 순서 맞추기</span>
+                    <span>지문·소제목의 문장 순서 맞추기</span>
                     <ChevronRight size={17} aria-hidden="true" />
                   </button>
                   <button className="row" onClick={() => startPractice('ttl')}>
@@ -1898,16 +1898,9 @@ export default function App() {
                       <span className="label num">
                         {arrQ.section.label} · 복습할 지문 {arrangeDueCount}개
                       </span>
-                    </div>
-                    {done && (
-                      <div className="result practice-anchor" id="practice-result" tabIndex={-1}>
-                        {ok
-                          ? `전체 ${arrQ.answers.length}문장 모두 맞아요`
-                          : `${arrQ.answers.length}문장 중 ${correctCount}문장의 위치를 맞혔어요. 아래에서 순서를 확인해 보세요.`}
-                      </div>
-                    )}
-                    {!done && (
-                      <>
+                      {done ? (
+                        <span className="label num">{arrQ.picked.length}/{arrQ.answers.length}문장 배치</span>
+                      ) : (
                         <div className="arr-tray-bar">
                           <span className="label num" aria-live="polite">
                             {arrQ.picked.length}/{arrQ.answers.length}문장 배치
@@ -1937,16 +1930,23 @@ export default function App() {
                             </button>
                           </div>
                         </div>
-                        {hiddenPlacedCount > 0 && (
-                          <button
-                            type="button"
-                            className="arr-collapsed-pill num"
-                            onClick={() => setArrSlotsExpanded(true)}
-                          >
-                            이전 {hiddenPlacedCount}문장 배치됨 · 펼쳐서 확인
-                          </button>
-                        )}
-                      </>
+                      )}
+                    </div>
+                    {done && (
+                      <div className="result practice-anchor" id="practice-result" tabIndex={-1}>
+                        {ok
+                          ? `전체 ${arrQ.answers.length}문장 모두 맞아요`
+                          : `${arrQ.answers.length}문장 중 ${correctCount}문장의 위치를 맞혔어요. 아래에서 순서를 확인해 보세요.`}
+                      </div>
+                    )}
+                    {hiddenPlacedCount > 0 && (
+                      <button
+                        type="button"
+                        className="arr-collapsed-pill num"
+                        onClick={() => setArrSlotsExpanded(true)}
+                      >
+                        이전 {hiddenPlacedCount}문장 배치됨 · 펼쳐서 확인
+                      </button>
                     )}
                     {!done && arrQ.picked.length > 1 && (
                       <p className="arr-hint">오른쪽 손잡이를 길게 눌러 문장을 옮기세요</p>
@@ -2086,7 +2086,7 @@ export default function App() {
                           </button>
                         </span>
                         <span className="label num">
-                          {passageNo(targetPassage)} · 복습할 지문 {titleDueCount}개
+                          {passageNo(targetPassage)} · 복습 {titleDueCount}/{sourcePassages.length}지문 남음
                         </span>
                       </div>
                     </div>

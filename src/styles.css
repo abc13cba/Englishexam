@@ -1144,6 +1144,7 @@ h2 {
 
 .arr-tray-bar {
   display: flex;
+  flex: 1 0 100%;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -1151,7 +1152,6 @@ h2 {
   padding: 8px 12px;
   border-radius: 12px;
   background: var(--bg);
-  margin-bottom: 8px;
 }
 
 .arr-tray-actions {
@@ -3250,7 +3250,7 @@ h2 {
 
   .arr-tray-bar {
     padding: 3px 8px 3px 10px;
-    margin-bottom: 5px;
+    margin-top: 4px;
   }
 
   .arr-hint {
