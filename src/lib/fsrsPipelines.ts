@@ -94,10 +94,12 @@ const RATING_MAP: Record<RatingLabel, Rating.Again | Rating.Hard | Rating.Good |
   쉬움: Rating.Easy,
 }
 
+const EXAM_MAX_DAYS = 14
+
 function createScheduler(exam = false): FSRS {
   return fsrs({
     request_retention: exam ? 0.94 : 0.9,
-    maximum_interval: exam ? 14 : 365,
+    maximum_interval: exam ? EXAM_MAX_DAYS : 365,
     enable_fuzz: true,
     learning_steps: ['1m', '10m'],
     relearning_steps: ['10m'],
@@ -497,7 +499,13 @@ export function ratePipelineCard(
 ): SerializedFsrsCard {
   const current: CardInput = card ?? createEmptyCard(now)
   const scheduler = mode === 'exam' ? examScheduler : schedulers[pipeline]
-  return serializeCard(scheduler.next(current, now, RATING_MAP[rating]).card)
+  const next = serializeCard(scheduler.next(current, now, RATING_MAP[rating]).card)
+  if (mode === 'steady') return next
+
+  // FSRS can retain a longer minimum interval for an already mature card.
+  const deadline = now.getTime() + EXAM_MAX_DAYS * 86_400_000
+  if (Date.parse(next.due) <= deadline) return next
+  return { ...next, due: new Date(deadline).toISOString(), scheduled_days: EXAM_MAX_DAYS }
 }
 
 function parseProgress(raw: string | null): AnkiProgress | null {

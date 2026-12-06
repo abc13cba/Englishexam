@@ -55,6 +55,7 @@ import {
   importOwnerSnapshot,
   listOwnerRecallPassageIds,
   normalizeOwnerId,
+  ratePipelineCard,
   readArrangeProgress,
   readDailyActivity,
   readDailyNewCounts,
@@ -411,6 +412,21 @@ describe('Suite A — worker/crypto.ts unit tests', () => {
 // Suite B — Sync Merge Unit Tests & node:sqlite D1 Mock Tests
 // ============================================================================
 describe('Suite B — worker/sync.ts merge & node:sqlite D1 unit tests', () => {
+  test('exam review limits a mature card to 14 days after the next rating', () => {
+    const now = new Date('2026-12-01T12:00:00Z')
+    const previous: SerializedFsrsCard = {
+      due: now.toISOString(), stability: 125, difficulty: 4, elapsed_days: 85,
+      scheduled_days: 85, learning_steps: 0, reps: 9, lapses: 0, state: 2,
+      last_review: '2026-09-07T12:00:00.000Z',
+    }
+    const exam = ratePipelineCard('recall-meaning', previous, '쉬움', now, 'exam')
+    const steady = ratePipelineCard('recall-meaning', previous, '쉬움', now, 'steady')
+    assert.equal(exam.due, '2026-12-15T12:00:00.000Z')
+    assert.equal(exam.scheduled_days, 14)
+    assert.ok(steady.scheduled_days > 14)
+    assert.equal(previous.scheduled_days, 85)
+  })
+
   test('DDL_STATEMENTS in worker/db.ts mirrors ordered migrations', () => {
     const directory = path.join(repoRoot, 'migrations')
     const fileStatements = fs.readdirSync(directory).filter((entry) => entry.endsWith('.sql')).sort()
