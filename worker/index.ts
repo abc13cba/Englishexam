@@ -13,6 +13,7 @@ import {
 } from './auth.ts'
 import { ensureSchema } from './db.ts'
 import { handleGetSync, handlePutSync } from './sync.ts'
+import { handleListUsage, handleRecordUsage } from './usage.ts'
 import { ApiError, jsonError, type Env, type ExportedHandler } from './types.ts'
 
 const ADMIN_USER_RE = /^\/api\/admin\/users\/([^/]+)$/
@@ -79,6 +80,12 @@ async function routeApi(
       return method === 'POST'
         ? handleAdminResetPassword(request, env)
         : methodNotAllowed(['POST'])
+
+    case '/api/usage':
+      return method === 'POST' ? handleRecordUsage(request, env) : methodNotAllowed(['POST'])
+
+    case '/api/admin/usage':
+      return method === 'GET' ? handleListUsage(request, env) : methodNotAllowed(['GET'])
 
     case '/api/sync':
       if (method === 'GET') return handleGetSync(request, env)

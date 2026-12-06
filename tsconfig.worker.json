@@ -14,5 +14,5 @@
     "noEmit": true,
     "types": []
   },
-  "include": ["worker/**/*.ts"]
+  "include": ["worker/**/*.ts", "src/lib/reviewMode.ts"]
 }

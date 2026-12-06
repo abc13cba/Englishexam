@@ -67,7 +67,10 @@ import {
   type TitleLang,
 } from './lib/fsrsPipelines'
 import type { AnkiProgress, RatingLabel, SerializedFsrsCard } from './lib/fsrsScheduler'
+import { DEFAULT_REVIEW_MODE, REVIEW_MODES, REVIEW_MODE_DESCRIPTIONS, REVIEW_MODE_LABELS, type ReviewMode } from './lib/reviewMode'
 import { createSyncEngine } from './lib/syncEngine'
+import { suggestMeanings } from './lib/meaningSuggestions'
+import { readReviewButtonVariant, readUsageEnabled, recordUsage, writeUsageEnabled } from './lib/usage'
 import { usePassageAudio, type PassageAudio } from './lib/usePassageAudio'
 import type { Passage, SourceType, VocabGrade } from './types'
 
@@ -244,9 +247,9 @@ function buildTtlQuestion(
   lang: TitleLang,
   progress: AnkiProgress,
   seenTitleIds: string[],
-  options?: { excludePassageIndex?: number; excludeQuestionId?: string | null },
+  options?: { fixedPassageIndex?: number; excludePassageIndex?: number; excludeQuestionId?: string | null },
 ): TtlQuestion {
-  const passageIndex = pickNextTitleIndex(lang, passages, progress, options?.excludePassageIndex)
+  const passageIndex = options?.fixedPassageIndex ?? pickNextTitleIndex(lang, passages, progress, options?.excludePassageIndex)
   const target = passages[passageIndex] ?? passages[0]
   const reason = getReviewTiming(progress.cards[target.id])
   const bank: TitleQuestion[] = source === '교과서' ? titleBankTextbook : titleBankMock
@@ -461,6 +464,8 @@ export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() =>
     document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
   )
+  const [usageEnabled, setUsageEnabled] = useState(readUsageEnabled)
+  const [buttonVariant] = useState(readReviewButtonVariant)
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -471,6 +476,7 @@ export default function App() {
   const toggleTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark'
     setTheme(next)
+    if (usageEnabled) recordUsage('theme_switch', next, buttonVariant)
     try {
       localStorage.setItem('readon-color-theme', next)
     } catch {
@@ -540,6 +546,7 @@ export default function App() {
 
   const initialPrefs = useMemo(() => readUiPrefs(ownerId), []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [reviewMode, setReviewMode] = useState<ReviewMode>(initialPrefs.reviewMode ?? DEFAULT_REVIEW_MODE)
   const [page, setPage] = useState<Page>('home')
   const [source, setSource] = useState<SourceType>(() =>
     initialPrefs.source === '교과서' ? '교과서' : '모의고사',
@@ -635,7 +642,11 @@ export default function App() {
 
   const [activity, setActivity] = useState<Record<string, number>>(() => readDailyActivity(ownerId))
   const [pendingSelection, setPendingSelection] = useState<PendingSelection | null>(null)
+  const meaningSuggestion = pendingSelection
+    ? suggestMeanings(currentPassage, pendingSelection.sentenceIndex, pendingSelection.phrase)
+    : null
   const [pendingMeaning, setPendingMeaning] = useState('')
+  useEffect(() => { setPendingMeaning('') }, [pendingSelection])
   const [pendingTarget, setPendingTarget] = useState<RecallStyle>(recallStyle)
 
   // Practice state ('all' = FSRS across all sections; number = locked to that specific section while still updating FSRS)
@@ -665,11 +676,12 @@ export default function App() {
         showStudyExpressions: patch.showStudyExpressions ?? showStudyExpressions,
         recallStyle: patch.recallStyle ?? recallStyle,
         titleLang: patch.titleLang ?? titleLang,
+        reviewMode: patch.reviewMode ?? reviewMode,
       }
       writeUiPrefs(next, ownerId)
       scheduleSyncForOwner(ownerId)
     },
-    [activePassageId, grouping, layout, ownerId, recallStyle, scheduleSyncForOwner, showNumbers, showStudyExpressions, source, titleLang],
+    [activePassageId, grouping, layout, ownerId, recallStyle, reviewMode, scheduleSyncForOwner, showNumbers, showStudyExpressions, source, titleLang],
   )
 
   const updateLayout = (next: SheetLayout) => {
@@ -742,6 +754,7 @@ export default function App() {
       setShowStudyExpressions(prefs.showStudyExpressions ?? false)
       setRecallStyle(nextRecallStyle)
       setTitleLang(nextTitleLang)
+      setReviewMode(prefs.reviewMode ?? DEFAULT_REVIEW_MODE)
       setUserGrade(nextGrade)
       setRecallProgress(nextRecallProgress)
       setCustomFocus(nextCustomFocus)
@@ -1171,7 +1184,7 @@ export default function App() {
       const next = !prev
       if (next) {
         setRecallCursor(
-          pickNextDueRecallIndex(
+          reviewMode === 'cram' ? 0 : pickNextDueRecallIndex(
             currentRecallCards,
             recallProgress[recallStyle][currentPassage.id],
             currentDailyNewUsed,
@@ -1195,7 +1208,7 @@ export default function App() {
       trashByStyle[style][currentPassage.id] ?? [],
     )
     const used = dailyNewByStyle[style][today] ?? 0
-    setRecallCursor(pickNextDueRecallIndex(cards, recallProgress[style][currentPassage.id], used))
+    setRecallCursor(reviewMode === 'cram' ? 0 : pickNextDueRecallIndex(cards, recallProgress[style][currentPassage.id], used))
     setRevealed(false)
   }
 
@@ -1203,6 +1216,10 @@ export default function App() {
     recallMode && currentRecallCards.length > 0
       ? currentRecallCards[recallCursor % currentRecallCards.length]
       : null
+  const cramRoundRef = useRef<{ remaining: string[]; retry: string[] } | null>(null)
+  useEffect(() => {
+    cramRoundRef.current = null
+  }, [ownerId, currentPassage.id, currentRecallCards, recallStyle, recallMode, reviewMode])
   const recallTiming = activeRecallCard
     ? getReviewTiming(recallProgress[recallStyle][currentPassage.id]?.cards[activeRecallCard.cardId])
     : null
@@ -1237,11 +1254,32 @@ export default function App() {
     (rating: RatingLabel) => {
       if (!activeRecallCard) return
       const now = new Date()
+      const nextInOrder = (recallCursor + 1) % currentRecallCards.length
+      if (reviewMode === 'cram') {
+        const cardId = activeRecallCard.cardId
+        const round = cramRoundRef.current ?? {
+          remaining: currentRecallCards.filter((card) => card.cardId !== cardId).map((card) => card.cardId),
+          retry: [],
+        }
+        if (rating === '다시' || rating === '어려움') round.retry.push(cardId)
+        if (round.remaining.length === 0) {
+          round.remaining = round.retry
+          round.retry = []
+        }
+        const nextId = round.remaining.shift()
+        const nextIndex = currentRecallCards.findIndex((card) => card.cardId === nextId)
+        cramRoundRef.current = nextId ? round : null
+        setRecallCursor(nextIndex === -1 ? nextInOrder : nextIndex)
+        setRevealed(false)
+        setActivity(recordDailyActivity(1, ownerId, now))
+        scheduleSyncForOwner(ownerId)
+        return
+      }
       const prev =
         recallProgress[recallStyle][currentPassage.id] ??
         readRecallProgress(recallStyle, ownerId, currentPassage.id)
       const wasNew = !prev.cards[activeRecallCard.cardId]
-      const nextCard = ratePipelineCard(activeRecallCard.pipeline, prev.cards[activeRecallCard.cardId], rating, now)
+      const nextCard = ratePipelineCard(activeRecallCard.pipeline, prev.cards[activeRecallCard.cardId], rating, now, reviewMode)
       const nextProgress: AnkiProgress = {
         ...prev,
         updatedAt: now.toISOString(),
@@ -1264,7 +1302,7 @@ export default function App() {
 
       setActivity(recordDailyActivity(1, ownerId, now))
       scheduleSyncForOwner(ownerId)
-      const nextDue = pickNextDueRecallIndex(currentRecallCards, nextProgress, nextDailyUsed, now)
+      const nextDue = pickNextDueRecallIndex(currentRecallCards, nextProgress, nextDailyUsed, now, nextInOrder)
       setRecallCursor(
         nextDue === recallCursor % currentRecallCards.length
           ? (recallCursor + 1) % currentRecallCards.length
@@ -1282,6 +1320,7 @@ export default function App() {
       recallCursor,
       recallProgress,
       recallStyle,
+      reviewMode,
       scheduleSyncForOwner,
     ],
   )
@@ -1318,23 +1357,24 @@ export default function App() {
     if (ttlQ.picked !== null) return
     const targetPassage = sourcePassages[ttlQ.passageIndex] ?? sourcePassages[0]
     const now = new Date()
-    const prev = titleProgress[titleLang]
-    const pipeline = titlePipelineOf(titleLang)
-    const nextCard = ratePipelineCard(pipeline, prev.cards[targetPassage.id], opt.isCorrect ? '보통' : '다시', now)
-    const nextProgress: AnkiProgress = {
-      ...prev,
-      updatedAt: now.toISOString(),
-      cards: { ...prev.cards, [targetPassage.id]: nextCard },
-    }
-    writeTitleProgress(titleLang, ownerId, nextProgress)
-    setTitleProgress((map) => ({ ...map, [titleLang]: nextProgress }))
+    if (reviewMode !== 'cram') {
+      const prev = titleProgress[titleLang]
+      const pipeline = titlePipelineOf(titleLang)
+      const nextCard = ratePipelineCard(pipeline, prev.cards[targetPassage.id], opt.isCorrect ? '보통' : '다시', now, reviewMode)
+      const nextProgress: AnkiProgress = {
+        ...prev,
+        updatedAt: now.toISOString(),
+        cards: { ...prev.cards, [targetPassage.id]: nextCard },
+      }
+      writeTitleProgress(titleLang, ownerId, nextProgress)
+      setTitleProgress((map) => ({ ...map, [titleLang]: nextProgress }))
 
-    if (ttlQ.questionId && !seenTitleIds.includes(ttlQ.questionId)) {
-      const nextSeen = [...seenTitleIds, ttlQ.questionId]
-      writeSeenTitleIds(nextSeen, ownerId)
-      setSeenTitleIds(nextSeen)
+      if (ttlQ.questionId && !seenTitleIds.includes(ttlQ.questionId)) {
+        const nextSeen = [...seenTitleIds, ttlQ.questionId]
+        writeSeenTitleIds(nextSeen, ownerId)
+        setSeenTitleIds(nextSeen)
+      }
     }
-
     setTtlQ((prevQ) => ({ ...prevQ, picked: opt.key }))
     setActivity(recordDailyActivity(1, ownerId, now))
     scheduleSyncForOwner(ownerId)
@@ -1371,19 +1411,22 @@ export default function App() {
       wrongIndices.length === vocQ.selected.length &&
       wrongIndices.every((idx) => vocQ.selected.includes(idx))
     const now = new Date()
-    const nextCard = ratePipelineCard(
-      'vocab-transform',
-      vocabProgress.cards[vocQ.section.sectionId],
-      isExact ? '보통' : '다시',
-      now,
-    )
-    const nextProgress: AnkiProgress = {
-      ...vocabProgress,
-      updatedAt: now.toISOString(),
-      cards: { ...vocabProgress.cards, [vocQ.section.sectionId]: nextCard },
+    if (reviewMode !== 'cram') {
+      const nextCard = ratePipelineCard(
+        'vocab-transform',
+        vocabProgress.cards[vocQ.section.sectionId],
+        isExact ? '보통' : '다시',
+        now,
+        reviewMode,
+      )
+      const nextProgress: AnkiProgress = {
+        ...vocabProgress,
+        updatedAt: now.toISOString(),
+        cards: { ...vocabProgress.cards, [vocQ.section.sectionId]: nextCard },
+      }
+      writeVocabProgress(ownerId, nextProgress)
+      setVocabProgress(nextProgress)
     }
-    writeVocabProgress(ownerId, nextProgress)
-    setVocabProgress(nextProgress)
     setVocQ((prev) => ({ ...prev, submitted: true }))
     setActivity(recordDailyActivity(1, ownerId, now))
     scheduleSyncForOwner(ownerId)
@@ -1516,8 +1559,20 @@ export default function App() {
     ?? stats.reviewTargets.find((target) => target.passage.id === lastOpenedPassage.id)
     ?? stats.reviewTargets[0]
 
+  const canStartReview = Boolean(reviewTarget) || reviewMode === 'cram'
+  useEffect(() => {
+    if (usageEnabled && page === 'home' && auth.mode !== 'loading' && !showAuthScreen && canStartReview) {
+      recordUsage('home_view', theme, buttonVariant)
+    }
+  }, [usageEnabled, page, auth.mode, showAuthScreen, canStartReview, theme, buttonVariant])
+
   const startHomeReview = () => {
-    if (reviewTarget) openPassageById(reviewTarget.passage, reviewTarget)
+    if (usageEnabled) recordUsage('review_start', theme, buttonVariant)
+    if (reviewMode === 'cram') {
+      openPassageById(lastOpenedPassage, { style: recallStyle, cursor: 0 })
+    } else if (reviewTarget) {
+      openPassageById(reviewTarget.passage, reviewTarget)
+    }
   }
 
   const lastStat = stats.perPassageById[lastOpenedPassage.id] ?? {
@@ -1539,19 +1594,22 @@ export default function App() {
 
   const recordArrangeResult = (sectionId: string, allCorrect: boolean) => {
     const now = new Date()
-    const nextCard = ratePipelineCard(
-      'arrange',
-      arrangeProgress.cards[sectionId],
-      allCorrect ? '보통' : '다시',
-      now,
-    )
-    const nextProgress: AnkiProgress = {
-      ...arrangeProgress,
-      updatedAt: now.toISOString(),
-      cards: { ...arrangeProgress.cards, [sectionId]: nextCard },
+    if (reviewMode !== 'cram') {
+      const nextCard = ratePipelineCard(
+        'arrange',
+        arrangeProgress.cards[sectionId],
+        allCorrect ? '보통' : '다시',
+        now,
+        reviewMode,
+      )
+      const nextProgress: AnkiProgress = {
+        ...arrangeProgress,
+        updatedAt: now.toISOString(),
+        cards: { ...arrangeProgress.cards, [sectionId]: nextCard },
+      }
+      writeArrangeProgress(ownerId, nextProgress)
+      setArrangeProgress(nextProgress)
     }
-    writeArrangeProgress(ownerId, nextProgress)
-    setArrangeProgress(nextProgress)
     setActivity(recordDailyActivity(1, ownerId, now))
     scheduleSyncForOwner(ownerId)
   }
@@ -1665,17 +1723,24 @@ export default function App() {
             <section className="home-head" aria-labelledby="home-review-heading">
               <div>
                 <h1 id="home-review-heading">
-                  오늘 공부할 표현 <em className="num">{stats.totalDue}</em>개
+                  {reviewMode === 'cram' ? '시험 직전 집중 복습' : <>오늘 공부할 표현 <em className="num">{stats.totalDue}</em>개</>}
                 </h1>
-                {reviewTarget ? (
+                {reviewMode === 'cram' ? (
+                  <p className="sub">{lastOpenedPassage.source} {passageNo(lastOpenedPassage)}부터 반복해요.</p>
+                ) : reviewTarget ? (
                   <p className="sub">
                     {reviewTarget.isNew ? '새 표현' : '복습 차례'} · {reviewTarget.passage.source} {passageNo(reviewTarget.passage)} {reviewTarget.style === 'meaning' ? '해석' : '빈칸'}부터
                   </p>
                 ) : <p className="sub">오늘 분량을 마쳤어요. 지문을 골라 더 연습할 수 있어요.</p>}
               </div>
               <div className="home-actions">
-                {reviewTarget && (
-                  <button type="button" className="cta home-review" onClick={startHomeReview}>
+                {canStartReview && (
+                  <button
+                    type="button"
+                    className="cta home-review"
+                    data-variant={usageEnabled ? buttonVariant : 'solid'}
+                    onClick={startHomeReview}
+                  >
                     복습 시작 <ArrowRight size={17} aria-hidden="true" />
                   </button>
                 )}
@@ -1683,6 +1748,26 @@ export default function App() {
                   어휘 수준 <span className="num">{userGrade}등급</span>
                 </button>
               </div>
+            </section>
+
+            <section className="review-settings" aria-label="복습 방식">
+              <div className="review-mode-options" role="group" aria-label="복습 방식 선택">
+                {REVIEW_MODES.map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={reviewMode === mode}
+                    onClick={() => {
+                      if (mode === reviewMode) return
+                      setReviewMode(mode)
+                      persistUiPrefs({ reviewMode: mode })
+                    }}
+                  >
+                    {REVIEW_MODE_LABELS[mode]}
+                  </button>
+                ))}
+              </div>
+              <p>{REVIEW_MODE_DESCRIPTIONS[reviewMode]}</p>
             </section>
 
             <div className="bento">
@@ -1779,6 +1864,17 @@ export default function App() {
               </section>
             </div>
             <ScreenHelp topic="home" />
+            <label className="usage-choice">
+              <input
+                type="checkbox"
+                checked={usageEnabled}
+                onChange={(event) => {
+                  setUsageEnabled(event.target.checked)
+                  writeUsageEnabled(event.target.checked)
+                }}
+              />
+              익명 이용 통계 보내기
+            </label>
           </>
         )}
 
@@ -2088,7 +2184,7 @@ export default function App() {
                       <span className="label num">
                         {arrQ.section.label}{practiceFilter === 'all' && ` · 풀 차례인 지문 ${arrangeDueCount}개`}
                       </span>
-                      <p className="practice-review-note">{PRACTICE_NOTES[arrQ.reason]}</p>
+                      <p className="practice-review-note">{reviewMode === 'cram' ? '시험 직전 · 이번 채점으로 복습 날짜가 바뀌지 않아요.' : PRACTICE_NOTES[arrQ.reason]}</p>
                       {done ? (
                         <span className="label num">{arrQ.picked.length}/{arrQ.answers.length}문장 배치</span>
                       ) : (
@@ -2211,7 +2307,9 @@ export default function App() {
                                   arrangeProgress,
                                   typeof practiceFilter === 'number'
                                     ? { fixedSectionIndex: practiceFilter }
-                                    : { excludeSectionIndex: arrQ.sectionIndex },
+                                    : reviewMode === 'cram'
+                                      ? { fixedSectionIndex: (arrQ.sectionIndex + 1) % sourceSections.length }
+                                      : { excludeSectionIndex: arrQ.sectionIndex },
                                 ),
                               )
                               returnToQuestion()
@@ -2280,7 +2378,7 @@ export default function App() {
                           {passageNo(targetPassage)} · 풀 차례인 지문 {titleDueCount}개
                         </span>
                       </div>
-                      <p className="practice-review-note">{PRACTICE_NOTES[ttlQ.reason]}</p>
+                      <p className="practice-review-note">{reviewMode === 'cram' ? '시험 직전 · 이번 채점으로 복습 날짜가 바뀌지 않아요.' : PRACTICE_NOTES[ttlQ.reason]}</p>
                     </div>
                     <p className="qexcerpt" lang="en">
                       {targetPassage.sentences.map((s, idx) => (
@@ -2346,6 +2444,9 @@ export default function App() {
                           onClick={() => {
                             setTtlQ(
                               buildTtlQuestion(source, sourcePassages, titleLang, titleProgress[titleLang], seenTitleIds, {
+                                fixedPassageIndex: reviewMode === 'cram'
+                                  ? (ttlQ.passageIndex + 1) % sourcePassages.length
+                                  : undefined,
                                 excludePassageIndex: ttlQ.passageIndex,
                                 excludeQuestionId: ttlQ.questionId,
                               }),
@@ -2391,7 +2492,7 @@ export default function App() {
                       <span className="label num">
                         {section.label}{practiceFilter === 'all' && ` · 풀 차례인 지문 ${vocabDueCount}개`}
                       </span>
-                      <p className="practice-review-note">{PRACTICE_NOTES[vocQ.reason]}</p>
+                      <p className="practice-review-note">{reviewMode === 'cram' ? '시험 직전 · 이번 채점으로 복습 날짜가 바뀌지 않아요.' : PRACTICE_NOTES[vocQ.reason]}</p>
                     </div>
 
                     <p className="qexcerpt vpassage" lang="en">
@@ -2510,6 +2611,9 @@ export default function App() {
                               onClick={() => {
                                 setVocQ(
                                   buildVocQuestion(sourceSections, vocabProgress, userGrade, {
+                                    fixedSectionIndex: reviewMode === 'cram'
+                                      ? (vocQ.sectionIndex + 1) % sourceSections.length
+                                      : undefined,
                                     excludeSectionIndex: vocQ.sectionIndex,
                                   }),
                                 )
@@ -2571,6 +2675,19 @@ export default function App() {
               value={pendingMeaning}
               onChange={(event) => setPendingMeaning(event.target.value)}
             />
+            {meaningSuggestion && (
+              <div className="meaning-suggestions" role="group" aria-label="뜻 추천">
+                <span>{meaningSuggestion.label}</span>
+                {meaningSuggestion.meanings.map((meaning) => (
+                  <button key={meaning} type="button" onClick={() => {
+                    setPendingMeaning(meaning)
+                    if (usageEnabled) recordUsage('meaning_use', theme, buttonVariant)
+                  }}>
+                    {meaning}
+                  </button>
+                ))}
+              </div>
+            )}
             <button type="submit" className="sel-add">
               + {(recallMode ? recallStyle : pendingTarget) === 'meaning' ? '해석' : '빈칸'} 추가
             </button>
@@ -2584,7 +2701,7 @@ export default function App() {
       {page === 'passage' && (
         <div className={recallMode ? 'dockwrap recall-dockwrap' : 'dockwrap'} ref={dockRef}>
           {recallTiming && !pendingSelection && (
-            <p className="recall-review-note" role="status">{RECALL_NOTES[recallTiming]}</p>
+            <p className="recall-review-note" role="status">{reviewMode === 'cram' ? '시험 직전 · 한 바퀴 뒤 헷갈린 표현을 다시 봐요.' : RECALL_NOTES[recallTiming]}</p>
           )}
           {recallMode ? (
             <div className="dock">

@@ -1,7 +1,7 @@
 import { generateInviteCode, generateRandomHex } from './crypto.ts'
 import type { D1Database, Env } from './types.ts'
 
-// Mirrors migrations/0001_init.sql 100% identically.
+// Match the schema in migrations for both fresh and previously provisioned databases.
 export const DDL_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
@@ -68,6 +68,14 @@ export const DDL_STATEMENTS: readonly string[] = [
   meta_json TEXT
 )`,
   `CREATE INDEX IF NOT EXISTS idx_review_logs_user_reviewed ON review_logs(user_id, reviewed_at)`,
+  `CREATE TABLE IF NOT EXISTS usage_counts (
+  day TEXT NOT NULL,
+  event TEXT NOT NULL,
+  theme TEXT NOT NULL,
+  variant TEXT NOT NULL,
+  total INTEGER NOT NULL CHECK(total >= 0),
+  PRIMARY KEY (day, event, theme, variant)
+)`,
 ]
 
 const schemaInitPromises = new WeakMap<D1Database, Promise<void>>()

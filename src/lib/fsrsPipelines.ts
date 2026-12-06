@@ -94,10 +94,10 @@ const RATING_MAP: Record<RatingLabel, Rating.Again | Rating.Hard | Rating.Good |
   쉬움: Rating.Easy,
 }
 
-function createScheduler(): FSRS {
+function createScheduler(exam = false): FSRS {
   return fsrs({
-    request_retention: 0.9,
-    maximum_interval: 365,
+    request_retention: exam ? 0.94 : 0.9,
+    maximum_interval: exam ? 14 : 365,
     enable_fuzz: true,
     learning_steps: ['1m', '10m'],
     relearning_steps: ['10m'],
@@ -113,6 +113,8 @@ const schedulers: Record<PipelineId, FSRS> = {
   'vocab-transform': createScheduler(),
   arrange: createScheduler(),
 }
+
+const examScheduler = createScheduler(true)
 
 function isSafeKey(key: string): boolean {
   return key.length > 0 && !FORBIDDEN_KEYS.has(key)
@@ -313,6 +315,9 @@ function sanitizeUiPrefs(raw: unknown): UiPrefs {
   if (raw.titleLang === 'en' || raw.titleLang === 'ko') {
     out.titleLang = raw.titleLang
   }
+  if (raw.reviewMode === 'cram' || raw.reviewMode === 'exam' || raw.reviewMode === 'steady') {
+    out.reviewMode = raw.reviewMode
+  }
   if (typeof raw.showNumbers === 'boolean') {
     out.showNumbers = raw.showNumbers
   }
@@ -488,9 +493,11 @@ export function ratePipelineCard(
   card: SerializedFsrsCard | undefined,
   rating: RatingLabel,
   now = new Date(),
+  mode: 'exam' | 'steady' = 'steady',
 ): SerializedFsrsCard {
   const current: CardInput = card ?? createEmptyCard(now)
-  return serializeCard(schedulers[pipeline].next(current, now, RATING_MAP[rating]).card)
+  const scheduler = mode === 'exam' ? examScheduler : schedulers[pipeline]
+  return serializeCard(scheduler.next(current, now, RATING_MAP[rating]).card)
 }
 
 function parseProgress(raw: string | null): AnkiProgress | null {
@@ -1325,6 +1332,7 @@ export function pickNextDueRecallIndex(
   progress: AnkiProgress | undefined,
   dailyNewUsed = 0,
   now = new Date(),
+  fallbackIndex = 0,
 ): number {
   if (cards.length === 0) return 0
 
@@ -1349,7 +1357,7 @@ export function pickNextDueRecallIndex(
     if (firstNew >= 0) return firstNew
   }
 
-  return 0
+  return fallbackIndex
 }
 
 export function pickNextTitleIndex(

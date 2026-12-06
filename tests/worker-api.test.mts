@@ -411,12 +411,11 @@ describe('Suite A — worker/crypto.ts unit tests', () => {
 // Suite B — Sync Merge Unit Tests & node:sqlite D1 Mock Tests
 // ============================================================================
 describe('Suite B — worker/sync.ts merge & node:sqlite D1 unit tests', () => {
-  test('DDL_STATEMENTS in worker/db.ts mirrors migrations/0001_init.sql 100% identically', () => {
-    const sqlFile = fs.readFileSync(
-      path.join(repoRoot, 'migrations', '0001_init.sql'),
-      'utf8',
-    )
-    const fileStatements = sqlFile
+  test('DDL_STATEMENTS in worker/db.ts mirrors ordered migrations', () => {
+    const directory = path.join(repoRoot, 'migrations')
+    const fileStatements = fs.readdirSync(directory).filter((entry) => entry.endsWith('.sql')).sort()
+      .map((entry) => fs.readFileSync(path.join(directory, entry), 'utf8'))
+      .join('\n')
       .split(';')
       .map((s) => s.trim())
       .filter((s) => s.length > 0)
@@ -1056,6 +1055,25 @@ describe('Suite B — worker/sync.ts merge & node:sqlite D1 unit tests', () => {
       assert.equal(adminBody.user.role, 'admin')
       assert.equal(adminBody.user.username, '홍길동')
       assert.equal(adminBody.inviteCode, 'SEED2026')
+
+      const usageUrl = 'https://readon.example/api/usage'
+      const usage = { event: 'review_start', theme: 'dark', variant: 'outline' }
+      const postUsage = (origin: string, body: unknown) => worker.fetch(new Request(usageUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: origin },
+        body: JSON.stringify(body),
+      }), env)
+      assert.equal((await postUsage('https://other.example', usage)).status, 403)
+      assert.equal((await postUsage('https://readon.example', { ...usage, event: 'unknown' })).status, 400)
+      assert.equal((await postUsage('https://readon.example', usage)).status, 204)
+      assert.equal((await postUsage('https://readon.example', usage)).status, 204)
+
+      const adminUsageUrl = 'https://readon.example/api/admin/usage'
+      assert.equal((await worker.fetch(new Request(adminUsageUrl), env)).status, 401)
+      const summary = await worker.fetch(new Request(adminUsageUrl, {
+        headers: { Cookie: adminCookie.split(';')[0] },
+      }), env)
+      assert.deepEqual(await summary.json(), { rows: [{ ...usage, total: 2 }] })
 
       // Admin rotates invite code -> MUST override env.INVITE_CODE!
       const rawCookiePair = adminCookie.split(';')[0]

@@ -934,6 +934,29 @@ h2 {
   white-space: nowrap;
 }
 
+.meaning-suggestions {
+  order: 1;
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-top: 1px solid var(--hair);
+  padding-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.meaning-suggestions button {
+  min-height: 36px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--tint);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 .sel-input {
   flex: 1;
   min-width: 110px;
@@ -1568,6 +1591,78 @@ h2 {
 .home-review {
   background: var(--accent-fill);
   color: var(--on);
+}
+
+.home-review[data-variant="outline"] {
+  color: var(--accent);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.review-settings {
+  margin: 0 0 14px;
+}
+
+.review-mode-options {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.review-mode-options button {
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  color: var(--ink2);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.review-mode-options button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.review-settings p,
+.usage-choice {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.usage-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+
+.usage-stats h4 {
+  margin: 0;
+}
+
+.usage-stats table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  margin-top: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-stats caption {
+  text-align: left;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.usage-stats :is(th, td) {
+  padding: 5px 3px;
+  border-bottom: 1px solid var(--hair);
+  text-align: center;
+  word-break: keep-all;
 }
 
 .grade-cta {

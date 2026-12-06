@@ -654,6 +654,53 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
         dock.get_by_role('button', name='체화', exact=True).tap()
         self.assertEqual(active.count(), 0)
 
+    def test_t2_f10_meaning_suggestion_and_cram_leave_control_with_reader(self) -> None:
+        page = self.new_page(viewport=VIEWPORT_MOBILE_360, is_mobile=True, has_touch=True)
+        enter_app_as_guest(page, self.base_url)
+        _open_nav_tab(page, '지문')
+        picker = page.get_by_role('tablist', name='지문 선택')
+        picker.get_by_role('tab', name='21번', exact=True).tap()
+        sentence = page.locator('.sheet [data-sidx="4"]')
+        sentence.evaluate("""node => {
+            const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+            while (walker.nextNode()) {
+                const text = walker.currentNode;
+                const start = text.textContent.indexOf('agenda');
+                if (start < 0) continue;
+                const range = document.createRange();
+                range.setStart(text, start);
+                range.setEnd(text, start + 'agenda'.length);
+                window.getSelection().removeAllRanges();
+                window.getSelection().addRange(range);
+                return;
+            }
+            throw Error('Expected agenda in 21번');
+        }""")
+        choices = page.get_by_role('group', name='뜻 추천')
+        choices.get_by_role('button', name='의제, 안건', exact=True).tap()
+        meaning = page.get_by_placeholder('뜻 입력 (선택)')
+        self.assertEqual(meaning.input_value(), '의제, 안건')
+        meaning.fill('회의에서 논의할 안건')
+        self.assertEqual(meaning.input_value(), '회의에서 논의할 안건')
+        page.locator('.sel-bar').get_by_role('button', name='취소', exact=True).tap()
+
+        dock = page.locator('.dock')
+        dock.get_by_role('button', name='체화', exact=True).tap()
+        dock.get_by_role('button', name='정답 보기', exact=True).tap()
+        dock.get_by_role('button', name=re.compile(r'^보통')).tap()
+        fsrs_state = """() => Object.fromEntries(Object.entries(localStorage)
+            .filter(([key]) => key.startsWith('readon-fsrs:')))"""
+        before = page.evaluate(fsrs_state)
+        self.assertTrue(before)
+        _open_nav_tab(page, '홈')
+        page.get_by_role('button', name='시험 직전', exact=True).tap()
+        page.get_by_role('button', name='복습 시작', exact=True).tap()
+        page.locator('.recall-review-note').get_by_text(re.compile('시험 직전')).wait_for()
+        dock.get_by_role('button', name='정답 보기', exact=True).tap()
+        dock.get_by_role('button', name=re.compile(r'^다시')).tap()
+        self.assertEqual(page.evaluate(fsrs_state), before)
+        assert_no_horizontal_overflow(page)
+
     def test_t2_f10_10_inline_meaning_prefers_custom_text_and_leaves_audio_separate(self) -> None:
         """A user's meaning replaces its exact phrase until dismissed, including alongside sentence audio."""
         page = self.new_page(viewport=VIEWPORT_MOBILE_360, is_mobile=True, has_touch=True)

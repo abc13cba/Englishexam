@@ -1,4 +1,5 @@
 import { authenticateRequest } from './auth.ts'
+import { isReviewMode } from '../src/lib/reviewMode.ts'
 import {
   ApiError,
   RECALL_PIPELINES,
@@ -135,6 +136,7 @@ function normalizeUiPrefs(raw: unknown): UiPrefs {
   if (typeof raw.titleLang === 'string' && VALID_TITLE_LANGS.has(raw.titleLang)) {
     out.titleLang = raw.titleLang as UiPrefs['titleLang']
   }
+  if (isReviewMode(raw.reviewMode)) out.reviewMode = raw.reviewMode
   if (typeof raw.showNumbers === 'boolean') {
     out.showNumbers = raw.showNumbers
   }

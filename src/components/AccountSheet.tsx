@@ -5,6 +5,7 @@ import { authStore, type AuthState } from '../lib/authStore'
 import type { SyncStatus, SyncStatusKind } from '../lib/syncEngine'
 import type { ToastKind } from './Toast'
 import { ScreenHelp } from './ScreenHelp'
+import { UsageStats } from './UsageStats'
 
 export interface AccountSheetProps {
   auth: AuthState
@@ -17,7 +18,7 @@ export interface AccountSheetProps {
   onNotify: (kind: ToastKind, message: string) => void
 }
 
-type SheetTab = 'account' | 'admin'
+type SheetTab = 'account' | 'admin' | 'usage'
 
 const SYNC_LABELS: Record<SyncStatusKind, string> = {
   idle: '대기 중',
@@ -281,6 +282,15 @@ export function AccountSheet({
             >
               관리자
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'usage'}
+              className={tab === 'usage' ? 'on' : ''}
+              onClick={() => setTab('usage')}
+            >
+              이용 현황
+            </button>
           </div>
         )}
 
@@ -500,6 +510,8 @@ export function AccountSheet({
               )}
             </div>
           </div>
+        ) : tab === 'usage' && isAdmin ? (
+          <div className="modal-body"><UsageStats /></div>
         ) : (
           <div className="modal-body">
             <ScreenHelp topic="admin" />

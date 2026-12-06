@@ -1,5 +1,7 @@
 import type { VocabGrade } from '../types.ts'
 import type { SerializedFsrsCard } from './fsrsScheduler.ts'
+import type { ReviewMode } from './reviewMode.ts'
+import type { UsageCount } from './usage.ts'
 
 export type { VocabGrade, SerializedFsrsCard }
 
@@ -41,6 +43,7 @@ export interface CustomFocusUnit {
 }
 
 export interface UiPrefs {
+  reviewMode?: ReviewMode
   lastPassageId?: string
   source?: '모의고사' | '교과서'
   layout?: 'lr' | 'tb'
@@ -201,6 +204,7 @@ export interface ApiClient {
   updateDisplayName(displayName: string, expectedUserId: string): Promise<MeResponse>
   changePassword(body: ChangePasswordRequest): Promise<OkResponse>
   adminListUsers(): Promise<AdminUsersResponse>
+  adminUsage(): Promise<{ rows: UsageCount[] }>
   adminRotateInviteCode(body?: RotateInviteCodeRequest): Promise<RotateInviteCodeResponse>
   adminResetPassword(body: AdminResetPasswordRequest): Promise<OkResponse>
   adminUpdateUser(userId: string, body: AdminUpdateUserRequest): Promise<AdminUpdateUserResponse>
@@ -367,6 +371,9 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
     },
     adminListUsers() {
       return request<AdminUsersResponse>('/api/admin/users', { method: 'GET' })
+    },
+    adminUsage() {
+      return request<{ rows: UsageCount[] }>('/api/admin/usage', { method: 'GET' })
     },
     adminRotateInviteCode(body) {
       return request<RotateInviteCodeResponse>('/api/admin/invite-code', {

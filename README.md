@@ -75,3 +75,6 @@ npm run lint && npm run build
 | [`docs/02-PROBLEM-GENERATION-SPEC.md`](docs/02-PROBLEM-GENERATION-SPEC.md) | 어휘 변형(`3,051+`), `제목·주장`(4:10 비율 218문항), 무작위 배열(현행 유지), 수준 테스트(100문항) 생성 규격 |
 | [`docs/03-SCHEMA-AND-QA-GATE.md`](docs/03-SCHEMA-AND-QA-GATE.md) | `src/content/generated/types.ts` 스키마 및 `scripts/validate-banks.mts` 자동 QA 게이트(`RULE-1`~`RULE-9`) |
 | [`docs/04-TEAMWORK-EXECUTION-PLAYBOOK.md`](docs/04-TEAMWORK-EXECUTION-PLAYBOOK.md) | Phase 0~3 병렬 문제 생성 샤드 분배, 앱 통합, 모바일/데스크톱 검증 및 배포 플레이북 |
+- **뜻 추천**은 지문의 기존 한국어 뜻을 우선 사용하고, 일부 단어에는 미리 생성한 문맥 후보를 보여줍니다. 지문 데이터 변경 후 `python scripts/build-meaning-index.py <모델 폴더>`로 후보를 갱신할 수 있습니다. 모델과 실행 조건은 스크립트 상단에 있습니다.
+- **복습 방식**은 시험 직전(기존 복습 날짜 유지), 시험 대비(이후 평가부터 최대 14일), 장기 학습으로 고를 수 있습니다.
+- **이용 현황**은 날짜·테마·복습 버튼 버전별 합계만 D1에 기록합니다. 관리자만 최근 14일 집계를 볼 수 있고, 홈에서 집계를 끌 수 있습니다.
