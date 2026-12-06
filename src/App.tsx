@@ -1131,7 +1131,7 @@ export default function App() {
     setRecallMode(Boolean(review))
     setRecallCursor(review?.cursor ?? 0)
     setRevealed(false)
-    window.scrollTo(0, 0)
+    if (!session) window.scrollTo(0, 0)
   }, [changeSource, clearSelection, persistUiPrefs, source, stopAudio])
 
   const navigate = (nextPage: Page) => {
@@ -1227,8 +1227,14 @@ export default function App() {
         style, passage, customFocus[style][passage.id] ?? [], userGrade,
         trashByStyle[style][passage.id] ?? [],
       )
-      const cursor = pickNextDueRecallIndex(cards, recallProgress[style][passage.id], 0, now)
-      return cards[cursor] ? [{ passage, cardId: cards[cursor].cardId }] : []
+      const progress = recallProgress[style][passage.id]
+      return getPassageSections(passage, 0).flatMap((section) => {
+        const end = section.startIndex + section.sentences.length
+        const sectionCards = cards.filter((card) => card.sentenceIndex >= section.startIndex && card.sentenceIndex < end)
+        const cursor = pickNextDueRecallIndex(sectionCards, progress, 0, now)
+        const card = sectionCards[cursor]
+        return card ? [{ passage, cardId: card.cardId }] : []
+      })
     })
     if (!items.length) {
       pushToast('info', '이 범위에는 복습할 표현이 없어요.')
@@ -2815,7 +2821,7 @@ export default function App() {
         <div className={recallMode || sweep?.done ? 'dockwrap recall-dockwrap' : 'dockwrap'} ref={dockRef}>
           {sweep?.done && !pendingSelection && (
             <div className="recall-review-note sweep-result">
-              <span role="status">{sweep.retry ? '헷갈린 표현 확인 완료' : `범위 훑기 완료 · ${sweep.items.length}개 지문`}</span>
+              <span role="status">{sweep.retry ? '헷갈린 표현 확인 완료' : `범위 훑기 완료 · ${sweep.items.length}곳 확인`}</span>
               {sweep.missed.length > 0 && (
                 <button type="button" onClick={() => openSweepItem(
                   { items: sweep.missed, index: 0, missed: [], retry: true, done: false }, recallStyle,
@@ -2828,7 +2834,7 @@ export default function App() {
           )}
           {recallTiming && !pendingSelection && (
             <p className="recall-review-note" role="status">{sweep ? (
-              `${sweep.retry ? '헷갈린 표현 다시 보기' : '범위 훑기 · 지문당 표현 1개'} · ${sweep.index + 1} / ${sweep.items.length}`
+              `${sweep.retry ? '헷갈린 표현 다시 보기' : '범위 훑기 · 표현 1개씩'} · ${sweep.index + 1} / ${sweep.items.length}`
             ) : reviewMode === 'cram' ? '시험 직전 · 한 바퀴 뒤 헷갈린 표현을 다시 봐요.' : RECALL_NOTES[recallTiming]}</p>
           )}
           {recallMode ? (

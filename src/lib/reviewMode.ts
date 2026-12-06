@@ -16,7 +16,7 @@ export const CRAM_STYLE_LABELS: Record<CramStyle, string> = {
 
 export const CRAM_STYLE_DESCRIPTIONS: Record<CramStyle, string> = {
   focused: '한 지문의 표현을 먼저 보고, 헷갈린 표현을 다시 봐요.',
-  sweep: '표현이 있는 지문마다 1개씩 봐요. 범위를 다 돈 뒤에 헷갈린 표현만 다시 볼 수 있어요.',
+  sweep: '모의고사는 지문별, 교과서는 소제목별로 표현을 1개씩 봐요. 한 바퀴를 다 돈 뒤 헷갈린 표현만 다시 볼 수 있어요.',
 }
 
 export const DEFAULT_REVIEW_MODE: ReviewMode = 'exam'
