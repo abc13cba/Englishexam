@@ -167,6 +167,27 @@ class TestT2F07AppIntegrationBoundary(E2ETestCase):
             if "used" not in cls.split():
                 pool_opts.nth(idx).click()
 
+        # A full arrangement remains editable until the learner submits it.
+        placed = page.locator("button.slot.fill span")
+        original_order = placed.all_inner_texts()
+        grip = page.get_by_role("button", name="2번 문장 순서 바꾸기")
+        grip.scroll_into_view_if_needed()
+        page.evaluate("window.scrollTo(0, 0)")
+        start = grip.bounding_box()
+        target = page.get_by_role("button", name="1번 문장 순서 바꾸기").bounding_box()
+        assert start is not None and target is not None
+        page.mouse.move(start["x"] + start["width"] / 2, start["y"] + start["height"] / 2)
+        page.mouse.down()
+        page.wait_for_timeout(300)
+        page.mouse.move(target["x"] + target["width"] / 2, target["y"] + target["height"] / 2, steps=8)
+        page.mouse.up()
+        self.assertEqual(placed.all_inner_texts(), [original_order[1], original_order[0], *original_order[2:]])
+
+        page.get_by_role("button", name="1번 문장 순서 바꾸기").click()
+        page.get_by_role("button", name="아래로 이동").click()
+        self.assertEqual(placed.all_inner_texts(), original_order)
+        self.assertEqual(page.locator(".result").count(), 0)
+        page.get_by_role("button", name="채점하기", exact=True).click()
         page.locator(".result").wait_for(state="visible", timeout=5000)
         self.assertIn("5/5문장", page.locator(".qmeta").inner_text())
 

@@ -256,6 +256,9 @@ class TestTier4JourneysSyncAdminMobile(E2ETestCase):
             dismiss_tutorial=True,
         )
         admin_sheet = open_account_sheet(page_admin, timeout_ms=8000)
+        admin_sheet.get_by_role("tab", name="관리자", exact=True).click()
+        friend_row = admin_sheet.locator(".admin-user-item").filter(has_text=f"@{friend_user}")
+        friend_row.wait_for(state="visible", timeout=8000)
         admin_sheet_text = admin_sheet.inner_text()
         self.assertTrue(
             friend_user in admin_sheet_text or "복구친구" in admin_sheet_text,
@@ -263,9 +266,6 @@ class TestTier4JourneysSyncAdminMobile(E2ETestCase):
         )
 
         # Locate friend row and trigger password reset via UI (handle dialog/prompt or inline input)
-        friend_row = admin_sheet.locator("li, tr, .member-row, .admin-user, [data-user-id], div").filter(
-            has_text=re.compile(rf"{re.escape(friend_user)}|복구친구")
-        )
         reset_btn = friend_row.get_by_role("button", name=re.compile(r"비밀번호|초기화|재설정|리셋")).first
         self.assertTrue(
             reset_btn.is_visible(),

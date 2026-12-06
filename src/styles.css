@@ -21,6 +21,10 @@
   box-sizing: border-box;
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 html,
 body {
   margin: 0;
@@ -273,6 +277,7 @@ h2 {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   width: 100%;
   padding: 13px 0;
   border-top: 1px solid var(--hair);
@@ -287,6 +292,8 @@ h2 {
   color: var(--muted);
   font-weight: 500;
   font-size: 14px;
+  line-height: 1.4;
+  text-align: right;
 }
 
 .row:hover span:first-child {
@@ -1048,6 +1055,86 @@ h2 {
   background: var(--bg);
   box-shadow: inset 0 0 0 1.5px var(--ink);
   opacity: 0.72;
+}
+
+.arr-rows {
+  display: grid;
+}
+
+.arr-rows:empty {
+  display: none;
+}
+
+.arr-hint {
+  margin: 8px 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.arr-slot-row {
+  position: relative;
+  min-width: 0;
+}
+
+.arr-slot-row:has(.arr-grip) .slot {
+  padding-right: 60px;
+}
+
+.arr-slot-row[data-drop="source"] .slot {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.arr-slot-row[data-drop="before"]::before,
+.arr-slot-row[data-drop="after"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.arr-slot-row[data-drop="before"]::before {
+  top: 4px;
+}
+
+.arr-slot-row[data-drop="after"]::after {
+  bottom: -4px;
+}
+
+.arr-slot-row .arr-grip {
+  position: absolute;
+  top: 12px;
+  right: 4px;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.arr-slot-row .arr-grip:hover,
+.arr-slot-row .arr-grip[aria-expanded="true"] {
+  background: var(--paper);
+  color: var(--accent);
+}
+
+.arr-slot-row[data-drop="source"] .arr-grip {
+  cursor: grabbing;
+}
+
+.arr-move-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 0 4px;
 }
 
 .arr-tray-bar {
@@ -2009,28 +2096,6 @@ h2 {
   white-space: nowrap;
 }
 
-.home-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.home-tut-btn {
-  padding: 10px 14px;
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--ink2);
-  font-size: 13.5px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.home-tut-btn:hover {
-  background: var(--tint);
-  color: var(--accent);
-}
-
 /* Title/Claim/Gist trap explanation panel */
 .ttl-explain {
   margin-top: 16px;
@@ -2539,18 +2604,71 @@ h2 {
   max-width: 500px;
 }
 
-.tut-card {
-  padding: 16px;
-  border-radius: 14px;
+.tut-visual {
+  position: relative;
+  max-width: 390px;
+  margin-inline: auto;
   background: var(--bg);
+  border-radius: 12px;
+  overflow: hidden;
 }
 
-.tut-summary {
-  margin: 0 0 12px;
-  font-size: 14.5px;
-  line-height: 1.55;
-  color: var(--ink);
-  font-weight: 500;
+.tut-visual img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.tut-marker {
+  position: absolute;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid var(--on);
+  background: var(--accent);
+  color: var(--on);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tut-move-arrow {
+  position: absolute;
+  top: 30%;
+  left: 87%;
+  height: 28%;
+  width: 2px;
+  background: var(--accent);
+}
+
+.tut-move-arrow::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  border-top: 2px solid var(--accent);
+  border-left: 2px solid var(--accent);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.tut-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  max-width: 390px;
+  margin: 12px auto 0;
+  padding-left: 20px;
+  color: var(--ink2);
+  font-size: 13px;
+}
+
+.tut-actions > li::marker {
+  color: var(--accent);
+  font-weight: 700;
 }
 
 .tut-list {
@@ -2597,8 +2715,7 @@ h2 {
   height: 8px;
   border-radius: 999px;
   background: var(--surface);
-  transition: width 0.16s cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background-color 0.16s ease;
 }
 
 .tut-dot.on::after {
@@ -2675,11 +2792,11 @@ h2 {
   }
 
   .nav {
-    padding: 3px;
+    padding: 2px;
   }
 
   .nav button {
-    padding: 7px 6px;
+    padding: 7px 5px;
     font-size: 12.5px;
   }
 
@@ -2695,11 +2812,11 @@ h2 {
     padding: 0 8px;
     gap: 5px;
     font-size: 12px;
-    max-width: 64px;
+    max-width: 60px;
   }
 
   .main {
-    padding: 4px 12px calc(120px + env(safe-area-inset-bottom, 0px));
+    padding: 4px 8px calc(120px + env(safe-area-inset-bottom, 0px));
   }
 
   .dockwrap {

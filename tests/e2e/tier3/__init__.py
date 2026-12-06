@@ -267,16 +267,6 @@ def wait_for_tutorial_dialog(page: Page, timeout_ms: int = 5000) -> Locator:
         dlg = page.get_by_role("dialog", name=RE_TUTORIAL_DIALOG)
         if dlg.count() > 0 and dlg.first.is_visible():
             return dlg.first
-        any_dlgs = page.get_by_role("dialog")
-        for idx in range(any_dlgs.count()):
-            cand = any_dlgs.nth(idx)
-            try:
-                if cand.is_visible():
-                    txt = cand.inner_text(timeout=400)
-                    if re.search(r"튜토리얼|사용법|1\s*/\s*5|시작하기", txt):
-                        return cand
-            except Exception:
-                continue
         page.wait_for_timeout(120)
     raise AssertionError(
         "TutorialModal dialog (F-09) did not open within timeout. "
@@ -347,7 +337,7 @@ def open_tutorial_from_header(page: Page, timeout_ms: int = 5000) -> Locator:
 
 
 def complete_arrangement_current_section(page: Page, timeout_ms: int = 8000) -> str:
-    """Click all remaining sentence options in 무작위 배열 until graded .result appears."""
+    """Place the remaining sentences and submit the arrangement."""
     opts = page.locator(".opt-list .opt")
     opts.first.wait_for(state="visible", timeout=timeout_ms)
     total = opts.count()
@@ -364,6 +354,7 @@ def complete_arrangement_current_section(page: Page, timeout_ms: int = 8000) -> 
         unused.first.click()
         page.wait_for_timeout(40)
 
+    page.get_by_role("button", name="채점하기", exact=True).click()
     res = page.locator(".result").first
     res.wait_for(state="visible", timeout=timeout_ms)
     return res.inner_text().strip()

@@ -273,6 +273,8 @@ class TestTier4JourneysOnboardingAndStudy(E2ETestCase):
         exit_recall_mode(page)
 
         # Restore trashed card from 휴지통
+        enter_recall_mode(page, style="meaning")
+        exit_recall_mode(page)
         v_dlg = open_vocab_modal(page)
         v_dlg.get_by_role("tab", name=re.compile(r"휴지통")).or_(
             v_dlg.get_by_role("button", name=re.compile(r"휴지통"))

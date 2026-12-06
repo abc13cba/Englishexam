@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import accountImage from '../assets/tutorial/account.png'
+import arrangeImage from '../assets/tutorial/arrange.png'
+import practiceImage from '../assets/tutorial/practice.png'
+import readingImage from '../assets/tutorial/reading.png'
+import recallImage from '../assets/tutorial/recall.png'
 
 export const CURRENT_TUTORIAL_VERSION = 1
 
@@ -9,61 +14,60 @@ export interface TutorialModalProps {
 }
 
 interface TutorialStep {
-  badge: string
   title: string
-  summary: string
-  points: string[]
+  image: string
+  height: number
+  annotations: { x: number; y: number; label: string }[]
+  showMoveArrow?: boolean
 }
 
 const STEPS: TutorialStep[] = [
   {
-    badge: '1 / 5 · 구조',
-    title: '3개 탭으로 끝내는 영어 시험 대비',
-    summary: '사이드바 없이 홈 · 지문 · 유형연습 3개 탭만으로 오늘의 복습과 실전 풀이를 오갈 수 있습니다.',
-    points: [
-      '홈: 오늘 남은 복습량, 28일 학습 잔디, 지문별 진행률을 한눈에 확인',
-      '지문: 모의고사 21지문과 교과서 2·4과 원문·해석 정독 및 체화',
-      '유형연습: 어휘변형 · 제목·주장 · 무작위 배열 실전 문제 풀이',
+    title: '지문 골라 읽기',
+    image: readingImage,
+    height: 319,
+    annotations: [
+      { x: 48.5, y: 5.5, label: '지문 탭 열기' },
+      { x: 19, y: 24, label: '모의고사 또는 교과서' },
+      { x: 51, y: 34, label: '지문 번호 고르기' },
     ],
   },
   {
-    badge: '2 / 5 · 지문 체화',
-    title: '읽기에서 바로 이어지는 해석·빈칸 체화',
-    summary: '하단 독의 체화 버튼으로 원문 위치 그대로 해석 가리기와 핵심 표현 빈칸 훈련을 전환할 수 있습니다.',
-    points: [
-      '모바일에서도 좌우 2열 보기를 유지해 원문과 해석을 나란히 비교',
-      '모르는 표현은 지문에서 드래그해 내 어휘로 바로 추가',
-      '이미 아는 표현은 휴지통으로 보내고 필요할 때 언제든 복구',
+    title: '뜻과 빈칸 복습하기',
+    image: recallImage,
+    height: 286,
+    annotations: [
+      { x: 17, y: 75, label: '체화에서 해석 또는 빈칸' },
+      { x: 49, y: 75, label: '떠올린 뒤 정답 보기' },
     ],
   },
   {
-    badge: '3 / 5 · 유형연습',
-    title: '3가지 실전 유형과 6개 독립 FSRS',
-    summary: '기억 곡선(FSRS)이 6개 파이프라인을 따로 추적해 잊기 직전의 지문과 표현을 우선 출제합니다.',
-    points: [
-      '어휘변형: 유의어·반의어·꼬인어 변형 문항에서 어색한 표현 찾기',
-      '제목·주장: 5지선다 전체 지문 문제와 오답 함정(지엽·일반화·반전·이탈) 해설',
-      '무작위 배열: 문장 순서 배열로 지문 흐름과 연결어 감각 점검',
+    title: '유형연습 시작하기',
+    image: practiceImage,
+    height: 267,
+    annotations: [
+      { x: 64, y: 6, label: '유형연습 탭 열기' },
+      { x: 89, y: 26, label: '풀고 싶은 유형 고르기' },
     ],
   },
   {
-    badge: '4 / 5 · 어휘 관리',
-    title: '10문항 적응형 레벨 테스트 (1~5등급)',
-    summary: '지문 상단의 등급 버튼을 눌러 내 어휘 수준을 빠르게 진단하고 학습 범위를 맞출 수 있습니다.',
-    points: [
-      '정답·오답에 따라 난이도가 실시간으로 조절되는 10문항 테스트',
-      '설정한 등급에 맞춰 체화 어휘와 어휘변형 출제 범위 자동 조정',
-      '등급을 낮춰도 기존 복습이 우선되며 신규 어휘는 하루 15개씩 점진 유입',
+    title: '문장 순서 바꾸기',
+    image: arrangeImage,
+    height: 305,
+    showMoveArrow: true,
+    annotations: [
+      { x: 92, y: 61, label: '손잡이 길게 누르기' },
+      { x: 92, y: 26, label: '원하는 위치에 놓기' },
     ],
   },
   {
-    badge: '5 / 5 · 동기화',
-    title: '초대코드 계정 & 오프라인 우선 학습',
-    summary: '초대코드로 계정을 만들면 폰과 PC 어디서나 학습 기록이 자동으로 이어집니다.',
-    points: [
-      '로그인 없이 먼저 공부해도, 나중에 로그인하면 게스트 기록이 자동 병합',
-      '오프라인 상태에서도 끊김 없이 학습하고 연결되면 자동 동기화',
-      '상단 ? 버튼이나 계정 메뉴에서 이 튜토리얼을 언제든 다시 볼 수 있습니다',
+    title: '다른 기기에서 이어서 공부하기',
+    image: accountImage,
+    height: 574,
+    annotations: [
+      { x: 91, y: 21.7, label: '로그인 메뉴에서 회원가입' },
+      { x: 88, y: 82, label: '초대코드 입력' },
+      { x: 88, y: 92.7, label: '회원가입 누르기' },
     ],
   },
 ]
@@ -71,9 +75,14 @@ const STEPS: TutorialStep[] = [
 export function TutorialModal({ onComplete, onSkip }: TutorialModalProps) {
   const [stepIndex, setStepIndex] = useState(0)
   const boxRef = useRef<HTMLDivElement | null>(null)
+  const bodyRef = useRef<HTMLDivElement | null>(null)
   const step = STEPS[stepIndex]
   const isFirst = stepIndex === 0
   const isLast = stepIndex === STEPS.length - 1
+
+  useEffect(() => {
+    if (bodyRef.current) bodyRef.current.scrollTop = 0
+  }, [stepIndex])
 
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null
@@ -110,7 +119,7 @@ export function TutorialModal({ onComplete, onSkip }: TutorialModalProps) {
       >
         <div className="modal-head">
           <div>
-            <span className="tut-step-meta num">{step.badge}</span>
+            <span className="tut-step-meta num">{stepIndex + 1} / {STEPS.length}</span>
             <h3>{step.title}</h3>
           </div>
           <button type="button" className="sel-close" aria-label="튜토리얼 닫기" onClick={onSkip}>
@@ -118,22 +127,26 @@ export function TutorialModal({ onComplete, onSkip }: TutorialModalProps) {
           </button>
         </div>
 
-        <div className="modal-body">
-          <div className="tut-card">
-            <p className="tut-summary">{step.summary}</p>
-            <ul className="tut-list">
-              {step.points.map((point) => (
-                <li key={point}>{point}</li>
-              ))}
-            </ul>
+        <div className="modal-body" ref={bodyRef}>
+          <div className="tut-visual">
+            <img src={step.image} width={390} height={step.height} alt={`read:on 화면 예시 · ${step.title}`} />
+            {step.showMoveArrow && <span className="tut-move-arrow" aria-hidden="true" />}
+            {step.annotations.map(({ x, y, label }, index) => (
+              <span key={label} className="tut-marker num" style={{ left: `${x}%`, top: `${y}%` }} aria-hidden="true">
+                {index + 1}
+              </span>
+            ))}
           </div>
+          <ol className="tut-actions">
+            {step.annotations.map(({ label }) => <li key={label}>{label}</li>)}
+          </ol>
         </div>
 
         <div className="modal-foot">
           <div className="tut-steps" role="tablist" aria-label="튜토리얼 단계">
             {STEPS.map((s, idx) => (
               <button
-                key={s.badge}
+                key={s.title}
                 type="button"
                 role="tab"
                 aria-selected={idx === stepIndex}

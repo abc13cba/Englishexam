@@ -28,7 +28,6 @@ from tests.e2e.harness import (
     dismiss_tutorial_if_open,
     enter_app_as_guest,
     measure_recall_cls,
-    open_account_sheet,
     open_vocab_modal,
 )
 
@@ -210,43 +209,23 @@ class TestTier1F09Tutorial(E2ETestCase):
             f"Replaying tutorial from header '?' button must start at Step 1 ('1 / 5'). Got: {dlg.inner_text()[:250]!r}",
         )
 
-    def test_t1_f09_05_tutorial_replayable_from_account_sheet_or_home(self) -> None:
-        """T1-F09-05: Tutorial is replayable from AccountSheet ('튜토리얼 다시 보기') or Home trigger."""
+    def test_t1_f09_05_tutorial_uses_annotated_screenshots_without_duplicate_home_button(self) -> None:
+        """T1-F09-05: One visible help entry opens five annotated product screenshots."""
         page = self.new_page(viewport=VIEWPORT_DESKTOP_1280)
         enter_app_as_guest(page, self.base_url, dismiss_tutorial=True)
 
-        replayed = False
-
-        # Prefer AccountSheet replay trigger when AccountSheet is available
-        header_acct = page.locator("header").first.get_by_role(
-            "button", name=re.compile(r"^계정\s*및\s*동기화\s*설정$", re.I)
-        )
-        if header_acct.count() > 0 and header_acct.first.is_visible():
-            sheet = open_account_sheet(page)
-            replay_btn = sheet.get_by_role("button", name=re.compile(r"튜토리얼|사용법|가이드"))
-            if replay_btn.count() > 0 and replay_btn.first.is_visible():
-                replay_btn.first.click()
-                replayed = True
-
-        # Also check Home screen tutorial replay trigger if not triggered via AccountSheet
-        if not replayed:
-            _nav_button(page, "홈").click()
-            page.wait_for_timeout(150)
-            home_replay = page.locator("main").get_by_role("button", name=re.compile(r"튜토리얼|사용법|가이드"))
-            if home_replay.count() > 0 and home_replay.first.is_visible():
-                home_replay.first.click()
-                replayed = True
-
-        self.assertTrue(
-            replayed,
-            "Tutorial replay button ('튜토리얼 다시 보기' / '사용법') must be accessible from AccountSheet or Home (F-09).",
-        )
+        help_button = page.get_by_role("button", name="튜토리얼 보기", exact=True)
+        self.assertEqual(help_button.count(), 1)
+        self.assertEqual(page.locator("main").get_by_role("button", name="사용법 보기").count(), 0)
+        help_button.click()
         dlg = _wait_for_tutorial_dialog(page, timeout_ms=4000)
-        self.assertRegex(
-            dlg.inner_text(),
-            r"1\s*/\s*5",
-            f"Replaying tutorial from AccountSheet/Home must open at Step 1 ('1 / 5'). Got: {dlg.inner_text()[:250]!r}",
-        )
+        for step in range(1, 6):
+            self.assertIn(f"{step} / 5", dlg.inner_text())
+            image = dlg.get_by_role("img")
+            image.evaluate("img => img.decode()")
+            self.assertGreater(image.evaluate("img => img.naturalWidth"), 0)
+            self.assertGreaterEqual(dlg.locator(".tut-marker").count(), 2)
+            dlg.get_by_role("button", name="다음" if step < 5 else "시작하기", exact=True).click()
 
 
 class TestTier1F10CobaltUXAndCLS(E2ETestCase):

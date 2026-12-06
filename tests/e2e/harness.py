@@ -977,7 +977,7 @@ _RE_PASSWORD_FIELD = re.compile(r"비밀번호|암호|PIN", re.I)
 _RE_INVITE_FIELD = re.compile(r"초대\s*코드", re.I)
 _RE_ACCOUNT_TRIGGER = re.compile(r"계정|내\s*정보|프로필|관리자|로그아웃|게스트", re.I)
 _RE_ACCOUNT_DIALOG = re.compile(r"계정|내\s*정보|프로필|관리자", re.I)
-_RE_VOCAB_TRIGGER = re.compile(r"단어장|어휘\s*관리|체화\s*어휘|수준\s*테스트|등급\s*관리|등급", re.I)
+_RE_VOCAB_TRIGGER = re.compile(r"단어장|어휘\s*(?:목록|관리)|체화\s*어휘", re.I)
 _RE_VOCAB_DIALOG = re.compile(r"체화\s*어휘\s*관리|단어장", re.I)
 
 
@@ -992,18 +992,6 @@ def _find_visible_tutorial_dialog(page: Page) -> Locator | None:
     dialog = page.get_by_role("dialog", name=_RE_TUTORIAL_DIALOG)
     if dialog.count() > 0 and dialog.first.is_visible():
         return dialog.first
-    # Fallback: any visible modal dialog containing tutorial step text (e.g. "1 / 5" or "튜토리얼")
-    any_dialogs = page.get_by_role("dialog")
-    for idx in range(any_dialogs.count()):
-        candidate = any_dialogs.nth(idx)
-        try:
-            if not candidate.is_visible():
-                continue
-            txt = candidate.inner_text(timeout=500)
-            if re.search(r"튜토리얼|사용법|1\s*/\s*5|시작하기", txt):
-                return candidate
-        except Exception:
-            continue
     return None
 
 
@@ -1035,7 +1023,7 @@ def dismiss_tutorial_if_open(page: Page, timeout_ms: int = 1500) -> bool:
 
 
 def _main_nav_locator(page: Page) -> Locator:
-    return page.get_by_role("navigation", name="주요 메뉴")
+    return page.locator("header:not([inert])").get_by_role("navigation", name="주요 메뉴")
 
 
 def enter_app_as_guest(

@@ -279,6 +279,7 @@ console.log(SENTINEL + JSON.stringify({{ passages: map }}));
             opts.nth(idx).click()
             page.wait_for_timeout(50)
 
+        page.get_by_role("button", name="채점하기", exact=True).click()
         result_box = page.locator(".result")
         result_box.first.wait_for(state="visible", timeout=5000)
 
@@ -326,6 +327,7 @@ console.log(SENTINEL + JSON.stringify({{ passages: map }}));
             opts.nth(idx).click()
             page.wait_for_timeout(50)
 
+        page.get_by_role("button", name="채점하기", exact=True).click()
         result_box = page.locator(".result")
         result_box.first.wait_for(state="visible", timeout=5000)
 

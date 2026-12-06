@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowRight, Check, HelpCircle, Square, Volume2, X } from 'lucide-react'
 import AccountSheet from './components/AccountSheet'
+import ArrangeSlots from './components/ArrangeSlots'
 import AuthScreen from './components/AuthScreen'
 import ToastContainer, { type ToastItem, type ToastKind } from './components/Toast'
 import TutorialModal, { CURRENT_TUTORIAL_VERSION } from './components/TutorialModal'
@@ -82,6 +83,7 @@ type ArrQuestion = {
   answers: string[]
   pool: { text: string; index: number }[]
   picked: number[]
+  graded: boolean
 }
 
 type TtlOption = {
@@ -201,6 +203,7 @@ function buildArrQuestion(
     answers,
     pool: shuffle(answers.map((text, index) => ({ text, index }))),
     picked: [],
+    graded: false,
   }
 }
 
@@ -1458,22 +1461,9 @@ export default function App() {
                   모의고사 21지문 · 교과서 2·4과 · 현재 {userGrade}등급 기준 ({stats.totalUnits}개 표현)
                 </p>
               </div>
-              <div className="home-head-actions">
-                <button
-                  type="button"
-                  className="grade-cta"
-                  onClick={() => setModalTab('test')}
-                >
-                  <span className="num">{userGrade}등급</span> · 어휘 수준 테스트
-                </button>
-                <button
-                  type="button"
-                  className="home-tut-btn"
-                  onClick={() => setTutorialOpen(true)}
-                >
-                  사용법 보기
-                </button>
-              </div>
+              <button type="button" className="grade-cta" onClick={() => setModalTab('test')}>
+                <span className="num">{userGrade}등급</span> · 어휘 수준 테스트
+              </button>
             </div>
 
             <div className="bento">
@@ -1502,15 +1492,15 @@ export default function App() {
                 <div>
                   <button className="row" onClick={() => startPractice('arr')}>
                     <span>무작위 배열</span>
-                    <span>모의 전문 · 교과 소제목</span>
+                    <span>섞인 문장을 제 순서로 놓기</span>
                   </button>
                   <button className="row" onClick={() => startPractice('ttl')}>
                     <span>제목·주장</span>
-                    <span>5지선다 · 영어·한글 FSRS</span>
+                    <span>글의 제목이나 주장 고르기</span>
                   </button>
                   <button className="row" onClick={() => startPractice('voc')}>
                     <span>어휘 변형</span>
-                    <span>4등급↑ ∪ 키워드</span>
+                    <span>문맥에 어울리지 않는 표현 찾기</span>
                   </button>
                 </div>
               </section>
@@ -1828,7 +1818,8 @@ export default function App() {
 
             <div className="card">
               {practiceTab === 'arr' && (() => {
-                const done = arrQ.picked.length === arrQ.answers.length
+                const done = arrQ.graded
+                const allPlaced = arrQ.picked.length === arrQ.answers.length
                 const ok = done && arrQ.picked.every((g, i) => g === i)
                 const correctCount = done ? arrQ.picked.filter((g, i) => g === i).length : 0
                 const useCompactTray = !done && arrQ.answers.length > 6
@@ -1840,12 +1831,12 @@ export default function App() {
                 return (
                   <>
                     <div className="qmeta">
-                      <h2>문장을 순서대로 누르세요</h2>
+                      <h2>문장을 순서대로 놓으세요</h2>
                       <span className="label num">
                         {arrQ.section.label} · {arrQ.picked.length}/{arrQ.answers.length}문장 · 복습 {arrangeDueCount}/{sourceSections.length}
                       </span>
                     </div>
-                    {useCompactTray ? (
+                    {useCompactTray && (
                       <>
                         <div className="arr-tray-bar">
                           <span className="label num">
@@ -1885,60 +1876,54 @@ export default function App() {
                             이전 {hiddenPlacedCount}문장 배치됨 · 펼쳐서 확인
                           </button>
                         )}
-                        {arrQ.picked.slice(visibleStartIdx).map((pickedIdx, offset) => {
-                          const slotIdx = visibleStartIdx + offset
-                          return (
-                            <button
-                              key={slotIdx}
-                              type="button"
-                              className="slot fill"
-                              onClick={() =>
-                                setArrQ((prev) => ({
-                                  ...prev,
-                                  picked: prev.picked.filter((_, idx) => idx !== slotIdx),
-                                }))
-                              }
-                            >
-                              <b className="num">{slotIdx + 1}</b>
-                              <span>{arrQ.answers[pickedIdx]}</span>
-                            </button>
-                          )
-                        })}
-                        <div className="slot slot-next">
-                          <b className="num">{arrQ.picked.length + 1}</b>
-                          <span>
-                            다음 문장을 아래에서 선택하세요 (남은 {arrQ.answers.length - arrQ.picked.length}문장)
-                          </span>
-                        </div>
                       </>
-                    ) : (
-                      arrQ.answers.map((_, slotIdx) => {
-                        const pickedIdx = arrQ.picked[slotIdx]
-                        if (pickedIdx === undefined) {
-                          return (
-                            <div key={slotIdx} className="slot">
-                              <span className="num">{slotIdx + 1}</span>
-                            </div>
-                          )
-                        }
-                        const slotState = done ? (pickedIdx === slotIdx ? 'ok' : 'no') : ''
-                        return (
-                          <button
-                            key={slotIdx}
-                            className={`slot fill ${slotState}`}
-                            disabled={done}
-                            onClick={() =>
-                              setArrQ((prev) => ({
-                                ...prev,
-                                picked: prev.picked.filter((_, idx) => idx !== slotIdx),
-                              }))
-                            }
-                          >
-                            <b className="num">{slotIdx + 1}</b>
-                            <span>{arrQ.answers[pickedIdx]}</span>
-                          </button>
-                        )
-                      })
+                    )}
+                    {!done && arrQ.picked.length > 1 && (
+                      <p className="arr-hint">오른쪽 손잡이를 길게 눌러 문장을 옮기세요</p>
+                    )}
+                    <ArrangeSlots
+                      key={arrQ.section.sectionId}
+                      answers={arrQ.answers}
+                      picked={arrQ.picked}
+                      start={visibleStartIdx}
+                      graded={done}
+                      onRemove={(position) =>
+                        setArrQ((prev) => ({
+                          ...prev,
+                          picked: prev.picked.filter((_, idx) => idx !== position),
+                        }))
+                      }
+                      onMove={(from, to) =>
+                        setArrQ((prev) => {
+                          const picked = [...prev.picked]
+                          const [sentence] = picked.splice(from, 1)
+                          picked.splice(to, 0, sentence)
+                          return { ...prev, picked }
+                        })
+                      }
+                    />
+                    {useCompactTray && !allPlaced && (
+                      <div className="slot slot-next">
+                        <b className="num">{arrQ.picked.length + 1}</b>
+                        <span>다음 문장을 아래에서 선택하세요</span>
+                      </div>
+                    )}
+                    {!useCompactTray && arrQ.answers.slice(arrQ.picked.length).map((_, offset) => (
+                      <div key={offset} className="slot">
+                        <span className="num">{arrQ.picked.length + offset + 1}</span>
+                      </div>
+                    ))}
+                    {allPlaced && !done && (
+                      <button
+                        type="button"
+                        className="next vsubmit"
+                        onClick={() => {
+                          setArrQ({ ...arrQ, graded: true })
+                          recordArrangeResult(arrQ.section.sectionId, arrQ.picked.every((g, i) => g === i))
+                        }}
+                      >
+                        채점하기
+                      </button>
                     )}
                     <div className="opt-list">
                       {arrQ.pool.map((item, idx) => (
@@ -1946,13 +1931,10 @@ export default function App() {
                           key={item.index}
                           className={`opt ${arrQ.picked.includes(item.index) ? 'used' : ''}`}
                           onClick={() => {
-                            if (arrQ.picked.includes(item.index)) return
-                            const nextPicked = [...arrQ.picked, item.index]
-                            setArrQ((prev) => ({ ...prev, picked: nextPicked }))
-                            if (nextPicked.length === arrQ.answers.length) {
-                              const allOk = nextPicked.every((g, i) => g === i)
-                              recordArrangeResult(arrQ.section.sectionId, allOk)
-                            }
+                            setArrQ((prev) => {
+                              if (prev.graded || prev.picked.includes(item.index)) return prev
+                              return { ...prev, picked: [...prev.picked, item.index] }
+                            })
                           }}
                         >
                           <b>{idx < 26 ? String.fromCharCode(65 + idx) : String(idx + 1)}</b>
@@ -1973,7 +1955,7 @@ export default function App() {
                               className="next ghost"
                               onClick={() => {
                                 setArrSlotsExpanded(false)
-                                setArrQ((prev) => ({ ...prev, picked: [] }))
+                                setArrQ((prev) => ({ ...prev, picked: [], graded: false }))
                               }}
                             >
                               다시 풀기
@@ -2183,7 +2165,7 @@ export default function App() {
                     {!vocQ.submitted ? (
                       <div className="vact">
                         <span className="label num">
-                          변형 {vocQ.slots.length}개 중 {vocQ.selected.length}개 선택 (1~{Math.max(4, userGrade)}등급 ∪ 키워드)
+                          변형 {vocQ.slots.length}개 중 {vocQ.selected.length}개 선택
                         </span>
                         <button type="button" className="next vsubmit" onClick={submitVocQuestion}>
                           {vocQ.selected.length === 0 ? '모두 맞음으로 채점' : `선택한 ${vocQ.selected.length}개 채점`}
