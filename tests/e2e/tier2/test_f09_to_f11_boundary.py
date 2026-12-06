@@ -1,8 +1,8 @@
-"""Tier 2 E2E Boundary, Corner & Negative Tests — Features F-09, F-10, F-11 (15 tests).
+"""Tier 2 E2E Boundary, Corner & Negative Tests — Features F-09, F-10, F-11 (16 tests).
 
 Covers:
 - T2-F09-01..05: Tutorial Step 1 skip persistence, Step 1/Step 5 button bounds, AuthScreen non-blocking, replay state preservation, rapid clicks
-- T2-F10-01..05: 360x740 dock & header fit, 27-sentence Textbook arrange ergonomics, 390x844 >=44px tap targets, 60-sentence layout combo zero overflow
+- T2-F10-01..06: Mobile dock & header fit, long textbook arrange ergonomics, tap targets, layout overflow, and stable passage switching
 - T2-F11-01..05: Unknown /api/* JSON 404, wrong HTTP method 405/404, corrupt localStorage resilience, dist zero Supabase strings, 5-way concurrent PUT /api/sync
 """
 
@@ -279,12 +279,12 @@ class TestT2F09TutorialBoundary(E2ETestCase):
 
 
 # ---------------------------------------------------------------------------
-# Feature F-10 Boundary & Negative Tests (T2-F10-01..05)
+# Feature F-10 Boundary & Negative Tests (T2-F10-01..06)
 # ---------------------------------------------------------------------------
 
 
 class TestT2F10MobileUxBoundary(E2ETestCase):
-    """T2-F10-01..05: Ultra-narrow 360px dock/header/27-sent arrange, 390px >=44px tap targets, 60-sent layout combos."""
+    """T2-F10-01..06: Mobile layout, tap targets, and passage selection."""
 
     def test_t2_f10_01_mobile_360_dock_fits_completely_without_clipping(self) -> None:
         """T2-F10-01: At 360x740, .dock fits inside [0..360] in reading, recall pre-reveal, and recall 4-rating states."""
@@ -423,6 +423,31 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
         pool_opts.first.click()
         self.assertIn("1/27문장", page.locator(".qmeta").inner_text())
         assert_no_horizontal_overflow(page, "360 27-sent arrange after pick")
+
+    def test_t2_f10_06_passage_selection_preserves_visible_tab_positions(self) -> None:
+        """Selecting a visible tab keeps the strip still and a clipped tab moves only into view."""
+        page = self.new_page(viewport=VIEWPORT_MOBILE_360, is_mobile=True, has_touch=True)
+        enter_app_as_guest(page, self.base_url)
+        _open_nav_tab(page, "지문")
+        picker = page.get_by_role("tablist", name="지문 선택")
+
+        for number in ("20번", "21번", "22번"):
+            picker.get_by_role("tab", name=number, exact=True).tap()
+            self.assertEqual(picker.evaluate("strip => strip.scrollLeft"), 0)
+
+        tab = picker.get_by_role("tab", name="27번", exact=True)
+        before = tab.evaluate("""button => {
+            const strip = button.parentElement;
+            strip.scrollLeft += button.getBoundingClientRect().right - strip.getBoundingClientRect().right - 18;
+            return strip.scrollLeft;
+        }""")
+        clipped = tab.evaluate("""button =>
+            button.getBoundingClientRect().right - button.parentElement.getBoundingClientRect().right
+        """)
+        self.assertGreater(clipped, 0)
+        tab.evaluate("button => button.click()")
+        self.assertEqual(tab.get_attribute("aria-selected"), "true")
+        self.assertAlmostEqual(picker.evaluate("strip => strip.scrollLeft"), before + clipped, delta=1)
 
     def test_t2_f10_04_mobile_390_primary_tap_targets_min_44px(self) -> None:
         """T2-F10-04: On 390x844 mobile, primary interactive touch targets meet >= 44px minimum size."""

@@ -386,7 +386,6 @@ h2 {
   overflow-x: auto;
   padding: 4px 0 12px;
   scrollbar-width: none;
-  scroll-snap-type: x proximity;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -402,6 +401,7 @@ h2 {
   font-weight: 600;
   background: var(--paper);
   color: var(--ink2);
+  -webkit-tap-highlight-color: transparent;
 }
 
 .pick button.on {
@@ -3147,12 +3147,10 @@ h2 {
 
   .pick {
     overscroll-behavior-inline: contain;
-    scroll-padding-inline: 4px;
   }
 
   .pick button {
     min-width: 44px;
-    scroll-snap-align: start;
   }
 
   .phead {

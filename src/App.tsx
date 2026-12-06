@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronRight, HelpCircle, Square, Volume2, X } from 'lucide-react'
 import AccountSheet from './components/AccountSheet'
 import ArrangeSlots from './components/ArrangeSlots'
@@ -1437,12 +1437,17 @@ export default function App() {
     window.scrollTo(0, 0)
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const picker = page === 'passage' ? passagePickerRef.current : practicePickerRef.current
     const selected = picker?.querySelector<HTMLElement>('[aria-selected="true"]')
-    if (picker && selected) {
-      picker.scrollLeft += selected.getBoundingClientRect().left - picker.getBoundingClientRect().left
-        + (selected.offsetWidth - picker.clientWidth) / 2
+    if (!picker || !selected) return
+
+    const track = picker.getBoundingClientRect()
+    const tab = selected.getBoundingClientRect()
+    if (tab.left < track.left || tab.width > track.width) {
+      picker.scrollBy({ left: tab.left - track.left, behavior: 'instant' })
+    } else if (tab.right > track.right) {
+      picker.scrollBy({ left: tab.right - track.right, behavior: 'instant' })
     }
   }, [page, source, currentPassage.id, practiceTab, practiceFilter])
 
