@@ -328,6 +328,12 @@ export function AuthScreen({
             </button>
           </form>
 
+          {tab === 'login' && (
+            <p className="grade-note auth-note">
+              아이디나 비밀번호를 잊었다면 그룹 관리자에게 연락해 주세요.
+            </p>
+          )}
+
           <div className="auth-divider" />
 
           <button
