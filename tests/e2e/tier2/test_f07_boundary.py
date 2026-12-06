@@ -75,11 +75,11 @@ class TestT2F07AppIntegrationBoundary(E2ETestCase):
         _select_source_tab(page, "모의고사")
         _open_practice_tab(page, re.compile(r"어휘\s*변형"), "어휘 변형")
 
-        vwords = page.locator("button[aria-pressed]")
+        vwords = page.locator(".vpassage button.vword")
         slot_count = vwords.count()
         self.assertGreaterEqual(slot_count, 1, "Expected >= 1 clickable vocab transform slot (.vword).")
         self.assertEqual(
-            page.locator('button[aria-pressed="true"]').count(),
+            page.locator('.vpassage button.vword[aria-pressed="true"]').count(),
             0,
             "Initially 0 vocab transform slots should be selected.",
         )
