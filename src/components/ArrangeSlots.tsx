@@ -19,10 +19,15 @@ interface Drag {
   active: boolean
   timer: number
   frame: number
+  footer: HTMLElement | null
 }
 
 const HOLD_MS = 250
 const SCROLL_EDGE = 64
+
+function visibleBottom(footer: HTMLElement | null) {
+  return footer?.getBoundingClientRect().top ?? window.innerHeight
+}
 
 export default function ArrangeSlots({ answers, picked, start, graded, onRemove, onMove }: ArrangeSlotsProps) {
   const listRef = useRef<HTMLDivElement>(null)
@@ -40,7 +45,8 @@ export default function ArrangeSlots({ answers, picked, start, graded, onRemove,
   }, [])
 
   function updateTarget(drag: Drag) {
-    const row = document.elementFromPoint(drag.x, drag.y)?.closest<HTMLElement>('[data-arr-position]')
+    const y = Math.min(drag.y, visibleBottom(drag.footer) - 1)
+    const row = document.elementFromPoint(drag.x, y)?.closest<HTMLElement>('[data-arr-position]')
     const to = row && listRef.current?.contains(row) ? Number(row.dataset.arrPosition) : drag.from
     if (to !== drag.to) {
       drag.to = to
@@ -52,6 +58,7 @@ export default function ArrangeSlots({ answers, picked, start, graded, onRemove,
     if (event.button !== 0 || !event.isPrimary || dragRef.current) return
     suppressClick.current = false
     event.currentTarget.setPointerCapture(event.pointerId)
+    const footer = listRef.current?.closest('.practice-card')?.querySelector<HTMLElement>('.practice-actions')
     const drag: Drag = {
       pointerId: event.pointerId,
       from: position,
@@ -61,6 +68,7 @@ export default function ArrangeSlots({ answers, picked, start, graded, onRemove,
       active: false,
       timer: 0,
       frame: 0,
+      footer: footer && getComputedStyle(footer).position === 'fixed' ? footer : null,
     }
     dragRef.current = drag
     drag.timer = window.setTimeout(() => {
@@ -72,7 +80,7 @@ export default function ArrangeSlots({ answers, picked, start, graded, onRemove,
         if (drag.y < SCROLL_EDGE) {
           window.scrollBy({ top: -12, behavior: 'instant' })
           updateTarget(drag)
-        } else if (drag.y > window.innerHeight - SCROLL_EDGE) {
+        } else if (drag.y > visibleBottom(drag.footer) - SCROLL_EDGE) {
           window.scrollBy({ top: 12, behavior: 'instant' })
           updateTarget(drag)
         }
