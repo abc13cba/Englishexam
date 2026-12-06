@@ -16,6 +16,8 @@ export type FocusUnit = {
   id?: string
   phrase: string
   meaning: string
+  /** Expression selected from the classroom notes. */
+  teacher?: boolean
   level?: ReviewLevel
   grade?: VocabGrade
   /** 5등급 기초 어휘여도 지문 핵심 반복 키워드이면 어휘 변형에 포함 */
@@ -31,6 +33,7 @@ export type PassageSentence = {
   en: string
   ko: string
   focus: FocusUnit[]
+  teacherFocus?: FocusUnit[]
 }
 
 export type Passage = {

@@ -487,6 +487,55 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
         self.assertIn("1/27문장", page.locator(".qmeta").inner_text())
         assert_no_horizontal_overflow(page, "360 27-sent arrange after pick")
 
+    def test_t2_f10_classroom_expression_and_shared_arrange_review(self) -> None:
+        page = self.new_page(viewport=VIEWPORT_MOBILE_360, is_mobile=True, has_touch=True)
+        enter_app_as_guest(page, self.base_url)
+        _open_nav_tab(page, '지문')
+        page.get_by_role('tablist', name='지문 선택').get_by_role('tab', name='21번', exact=True).tap()
+        page.get_by_role('button', name=re.compile(r'어휘 목록')).tap()
+        dialog = page.get_by_role('dialog', name='체화 어휘 관리')
+        dialog.get_by_text('sub-groups', exact=True).wait_for()
+        dialog.get_by_role('button', name='닫기', exact=True).tap()
+        page.get_by_role('button', name='표현 표시', exact=True).tap()
+        page.get_by_role('button', name='sub-groups, 한글 뜻 보기', exact=True).tap()
+        page.get_by_role('button', name='소그룹, 영어로 돌아가기', exact=True).wait_for()
+
+        _open_nav_tab(page, '유형연습')
+        page.get_by_role('tablist', name='유형 선택').get_by_text('무작위 배열', exact=True).tap()
+        page.get_by_role('tab', name='21번', exact=True).tap()
+        first_mode = page.get_by_role('button', name='첫 문장 고정', exact=True)
+        pool = page.locator('.arr-pool button.opt')
+        complete_count = pool.count()
+        self.assertGreater(complete_count, 1)
+        self.assertEqual(first_mode.get_attribute('aria-pressed'), 'false')
+        first_mode.tap()
+        fixed = page.locator('.arr-first-fixed')
+        fixed.wait_for()
+        self.assertEqual(pool.count(), complete_count - 1)
+        pool.first.tap()
+        self.assertTrue(first_mode.is_disabled())
+        self.assertEqual(page.locator('.arr-rows .slot b').first.inner_text(), '2')
+        page.get_by_role('button', name='마지막 취소').tap()
+        self.assertEqual(page.locator('.arr-rows .slot').count(), 0)
+        fixed.wait_for()
+        assert_no_horizontal_overflow(page)
+
+        def grade() -> dict:
+            for option in pool.all():
+                option.tap()
+            page.get_by_role('button', name='채점하기', exact=True).tap()
+            return page.evaluate("JSON.parse(localStorage.getItem('readon-fsrs:arrange:local')).cards")
+
+        with_hint = grade()
+        page.get_by_role('button', name='다시 섞어 풀기', exact=True).tap()
+        first_mode.tap()
+        self.assertEqual(pool.count(), complete_count)
+        self.assertEqual(fixed.count(), 0)
+        without_hint = grade()
+        self.assertEqual(list(with_hint), ['mock-2026-09-21'])
+        self.assertEqual(list(without_hint), list(with_hint))
+        self.assertGreater(without_hint['mock-2026-09-21']['reps'], with_hint['mock-2026-09-21']['reps'])
+
     def test_t2_f10_06_passage_selection_preserves_visible_tab_positions(self) -> None:
         """Selecting a visible tab keeps the strip still and a clipped tab moves only into view."""
         page = self.new_page(viewport=VIEWPORT_MOBILE_360, is_mobile=True, has_touch=True)

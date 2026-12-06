@@ -1209,6 +1209,26 @@ h2 {
   opacity: 0.72;
 }
 
+.arr-first-toggle {
+  justify-self: start;
+}
+
+.arr-first-toggle[aria-pressed="true"] {
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.arr-first-fixed {
+  margin-block: 6px;
+  background: var(--surface);
+}
+
+.arr-first-fixed strong {
+  margin-right: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .arr-rows {
   display: grid;
 }

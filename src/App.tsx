@@ -417,7 +417,7 @@ function studyExpressionRanges(passage: Passage, cards: RecallCard[]) {
     const start = passage.sentences[sentenceIndex].en.indexOf(phrase)
     if (start < 0) continue
     const meaning = card.meaning.trim()
-    const priority = meaning ? (card.custom ? 2 : 1) : 0
+    const priority = meaning ? (card.custom ? 3 : card.teacher ? 2 : 1) : 0
     const range = { start, end: start + phrase.length, id: `${card.pipeline}:${card.cardId}`, meaning, priority }
     const ranges = bySentence.get(sentenceIndex)
     if (ranges) ranges.push(range)
@@ -668,6 +668,7 @@ export default function App() {
   // Practice state ('all' = FSRS across all sections; number = locked to that specific section while still updating FSRS)
   const [practiceTab, setPracticeTab] = useState<PracticeTab>('arr')
   const [practiceFilter, setPracticeFilter] = useState<PracticeFilter>('all')
+  const [arrFirstFixed, setArrFirstFixed] = useState(false)
   const [arrQ, setArrQ] = useState<ArrQuestion>(() => buildArrQuestion(sourceSections, arrangeProgress))
   const [arrSlotsExpanded, setArrSlotsExpanded] = useState(false)
 
@@ -2287,15 +2288,18 @@ export default function App() {
             <div className="card practice-card">
               {practiceTab === 'arr' && (() => {
                 const done = arrQ.graded
-                const allPlaced = arrQ.picked.length === arrQ.answers.length
-                const ok = done && arrQ.picked.every((g, i) => g === i)
-                const correctCount = done ? arrQ.picked.filter((g, i) => g === i).length : 0
+                const fixed = arrFirstFixed && arrQ.answers.length > 1 ? 1 : 0
+                const picked = fixed ? [0, ...arrQ.picked] : arrQ.picked
+                const available = arrQ.answers.length - fixed
+                const allPlaced = arrQ.picked.length === available
+                const correctCount = arrQ.picked.filter((answer, i) => answer === i + fixed).length
+                const ok = done && correctCount === available
                 const useCompactTray = !done && arrQ.answers.length > 6
                 const hiddenPlacedCount =
                   useCompactTray && !arrSlotsExpanded && arrQ.picked.length > 3
                     ? arrQ.picked.length - 3
                     : 0
-                const visibleStartIdx = hiddenPlacedCount
+                const visibleStartIdx = hiddenPlacedCount + fixed
                 return (
                   <>
                     <div className="qmeta practice-anchor" id="practice-question" tabIndex={-1}>
@@ -2304,12 +2308,23 @@ export default function App() {
                         {arrQ.section.label}{practiceFilter === 'all' && ` · 풀 차례인 지문 ${arrangeDueCount}개`}
                       </span>
                       <p className="practice-review-note">{reviewMode === 'cram' ? '시험 직전 · 이번 채점으로 복습 날짜가 바뀌지 않아요.' : PRACTICE_NOTES[arrQ.reason]}</p>
+                      {!done && arrQ.answers.length > 1 && (
+                        <button
+                          type="button"
+                          className="mitem-btn arr-first-toggle"
+                          aria-pressed={Boolean(fixed)}
+                          disabled={arrQ.picked.length > 0}
+                          onClick={() => setArrFirstFixed(!fixed)}
+                        >
+                          첫 문장 고정
+                        </button>
+                      )}
                       {done ? (
-                        <span className="label num">{arrQ.picked.length}/{arrQ.answers.length}문장 배치</span>
+                        <span className="label num">{arrQ.picked.length}/{available}문장 배치</span>
                       ) : (
                         <div className="arr-tray-bar">
                           <span className="label num" aria-live="polite">
-                            {arrQ.picked.length}/{arrQ.answers.length}문장 배치
+                            {arrQ.picked.length}/{available}문장 배치
                           </span>
                           <div className="arr-tray-actions">
                             {useCompactTray && arrQ.picked.length > 3 && (
@@ -2341,8 +2356,8 @@ export default function App() {
                     {done && (
                       <div className="result practice-anchor" id="practice-result" tabIndex={-1}>
                         {ok
-                          ? `전체 ${arrQ.answers.length}문장 모두 맞아요`
-                          : `${arrQ.answers.length}문장 중 ${correctCount}문장의 위치를 맞혔어요. 아래에서 순서를 확인해 보세요.`}
+                          ? `배치한 ${available}문장 모두 맞아요`
+                          : `배치한 ${available}문장 중 ${correctCount}문장의 위치를 맞혔어요. 아래에서 순서를 확인해 보세요.`}
                       </div>
                     )}
                     {hiddenPlacedCount > 0 && (
@@ -2357,36 +2372,42 @@ export default function App() {
                     {!done && arrQ.picked.length > 1 && (
                       <p className="arr-hint">오른쪽 손잡이를 길게 눌러 문장을 옮기세요</p>
                     )}
+                    {fixed === 1 && (
+                      <div className="slot arr-first-fixed">
+                        <b className="num">1</b>
+                        <span><strong>첫 문장</strong> {arrQ.answers[0]}</span>
+                      </div>
+                    )}
                     <ArrangeSlots
                       key={arrQ.section.sectionId}
                       answers={arrQ.answers}
-                      picked={arrQ.picked}
+                      picked={picked}
                       start={visibleStartIdx}
                       graded={done}
                       onRemove={(position) =>
                         setArrQ((prev) => ({
                           ...prev,
-                          picked: prev.picked.filter((_, idx) => idx !== position),
+                          picked: prev.picked.filter((_, idx) => idx !== position - fixed),
                         }))
                       }
                       onMove={(from, to) =>
                         setArrQ((prev) => {
                           const picked = [...prev.picked]
-                          const [sentence] = picked.splice(from, 1)
-                          picked.splice(to, 0, sentence)
+                          const [sentence] = picked.splice(from - fixed, 1)
+                          picked.splice(to - fixed, 0, sentence)
                           return { ...prev, picked }
                         })
                       }
                     />
                     {!done && !allPlaced && (
                       <div className="slot slot-next">
-                        <b className="num">{arrQ.picked.length + 1}</b>
-                        <span>아래에서 {arrQ.picked.length ? '다음' : '첫'} 문장을 고르세요</span>
+                        <b className="num">{picked.length + 1}</b>
+                        <span>아래에서 {picked.length ? '다음' : '첫'} 문장을 고르세요</span>
                       </div>
                     )}
                     <div className={`opt-list arr-pool practice-anchor${done ? ' is-graded' : ''}`} id="practice-choices" tabIndex={-1}>
                       {!done && !allPlaced && <h3 className="practice-section-heading">고를 문장</h3>}
-                      {arrQ.pool.map((item, idx) => (
+                      {arrQ.pool.filter((item) => item.index >= fixed).map((item, idx) => (
                         <button
                           key={item.index}
                           className={`opt ${arrQ.picked.includes(item.index) ? 'used' : ''}`}
@@ -2447,7 +2468,7 @@ export default function App() {
                         {allPlaced ? (
                           <button type="button" className="next vsubmit" onClick={() => {
                             setArrQ({ ...arrQ, graded: true })
-                            recordArrangeResult(arrQ.section.sectionId, arrQ.picked.every((g, i) => g === i))
+                            recordArrangeResult(arrQ.section.sectionId, correctCount === available)
                             requestAnimationFrame(() => jumpToPractice('practice-result'))
                           }}>
                             채점하기

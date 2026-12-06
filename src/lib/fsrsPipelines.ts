@@ -24,6 +24,7 @@ export type RecallCard = {
   meaning: string
   grade: VocabGrade
   isKeyword?: boolean
+  teacher?: boolean
   custom?: boolean
 }
 
@@ -1208,7 +1209,7 @@ export function buildAllPassageRecallCards(
   const pipeline = recallPipelineOf(style)
   const cards: RecallCard[] = []
   passage.sentences.forEach((sentence, sentenceIndex) => {
-    sentence.focus.forEach((focus) => {
+    for (const focus of [...sentence.focus, ...(sentence.teacherFocus ?? [])]) {
       if (focus.phrase && sentence.en.includes(focus.phrase)) {
         cards.push({
           cardId: baseFocusId(passage.id, sentenceIndex, focus),
@@ -1218,9 +1219,10 @@ export function buildAllPassageRecallCards(
           meaning: focus.meaning,
           grade: focusGrade(focus),
           isKeyword: focus.isKeyword,
+          teacher: focus.teacher,
         })
       }
-    })
+    }
   })
   customUnits.forEach((unit) => {
     const sentence = passage.sentences[unit.sentenceIndex]
@@ -1253,7 +1255,7 @@ export function buildRecallCards(
 ): RecallCard[] {
   const trashSet = new Set(trashedIds)
   return buildAllPassageRecallCards(style, passage, customUnits).filter(
-    (card) => !trashSet.has(card.cardId) && (card.custom || card.grade <= userGrade),
+    (card) => !trashSet.has(card.cardId) && (card.custom || card.teacher || card.grade <= userGrade),
   )
 }
 
