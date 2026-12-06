@@ -1,0 +1,42 @@
+name: Generate reading audio
+on:
+  push:
+    branches: [codex/m5-m6-verification]
+    paths: [scripts/generate-passage-audio.py, .github/workflows/generate-passage-audio.yml]
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install piper-tts==1.9.0 imageio-ffmpeg==0.8.2
+      - name: Generate the passage audio
+        run: |
+          voice=https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/ljspeech/medium
+          curl --fail --silent --show-error --location --retry 2 "$voice/en_US-ljspeech-medium.onnx" --output "$RUNNER_TEMP/en_US-ljspeech-medium.onnx"
+          curl --fail --silent --show-error --location --retry 2 "$voice/en_US-ljspeech-medium.onnx.json" --output "$RUNNER_TEMP/en_US-ljspeech-medium.onnx.json"
+          cd "$RUNNER_TEMP"
+          echo '6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22  en_US-ljspeech-medium.onnx' | sha256sum --check
+          echo '141d612cc0a95ed7efc1ca936b845c2364967f2e9217c5dbfcf69fc4d6c65860  en_US-ljspeech-medium.onnx.json' | sha256sum --check
+          cd "$GITHUB_WORKSPACE"
+          python scripts/generate-passage-audio.py "$RUNNER_TEMP/en_US-ljspeech-medium.onnx"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: passage-audio
+          path: |
+            public/audio/passages
+            src/content/passageAudio.json
+          retention-days: 1
+      - name: Stage generated assets on the verification branch
+        run: |
+          git add public/audio/passages src/content/passageAudio.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Generate English audio for all passages'
+          git push origin HEAD:refs/heads/codex/m5-m6-verification
