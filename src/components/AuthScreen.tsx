@@ -331,6 +331,8 @@ export function AuthScreen({
           {tab === 'login' && (
             <p className="grade-note auth-note">
               아이디나 비밀번호를 잊었다면 그룹 관리자에게 연락해 주세요.
+              <br />
+              닉네임은 로그인 후 계정 → 닉네임 변경에서 바꿀 수 있어요.
             </p>
           )}
 
