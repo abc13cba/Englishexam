@@ -249,11 +249,16 @@ export function AuthScreen({
                   className="sel-input auth-input"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="비워두면 아이디가 표시됩니다"
+                  aria-describedby="auth-nickname-hint"
                   autoComplete="nickname"
                   maxLength={40}
                   disabled={submitting}
                 />
+                <p id="auth-nickname-hint" className="grade-note">
+                  비워 두면 가입 아이디가 닉네임으로 설정돼요.
+                  <br />
+                  가입 후 계정 → 닉네임 변경에서 바꿀 수 있어요.
+                </p>
               </div>
             )}
 
