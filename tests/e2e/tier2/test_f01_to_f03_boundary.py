@@ -178,12 +178,11 @@ class TestT2F01RenameBoundary(E2ETestCase):
         # Capture KO due count before answering EN
         _get_title_lang_tab(page, "ko").click()
         ko_meta_before = page.locator(".qmeta").inner_text()
-        m_before = re.search(r"복습\s*(\d+)\s*/\s*(\d+)", ko_meta_before)
+        m_before = re.search(r"풀 차례인 지문 (\d+)개", ko_meta_before)
         self.assertIsNotNone(m_before, f"Expected due counter in KO qmeta, got: {ko_meta_before!r}")
         assert m_before is not None
         ko_due_before = int(m_before.group(1))
-        ko_total = int(m_before.group(2))
-        self.assertEqual(ko_total, 21, "Mock should have 21 passages in title-ko due counter.")
+        self.assertEqual(ko_due_before, 21, "All 21 mock passages should be ready for a fresh Korean title session.")
 
         # Switch to EN and answer 1 question
         _get_title_lang_tab(page, "en").click()
@@ -226,7 +225,7 @@ class TestT2F01RenameBoundary(E2ETestCase):
         # Switch back to KO and verify due count did not change
         _get_title_lang_tab(page, "ko").click()
         ko_meta_after = page.locator(".qmeta").inner_text()
-        m_after = re.search(r"복습\s*(\d+)\s*/\s*(\d+)", ko_meta_after)
+        m_after = re.search(r"풀 차례인 지문 (\d+)개", ko_meta_after)
         self.assertIsNotNone(m_after, f"Expected due counter in KO qmeta after EN answer, got: {ko_meta_after!r}")
         assert m_after is not None
         self.assertEqual(

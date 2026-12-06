@@ -2087,7 +2087,7 @@ export default function App() {
                     <div className="qmeta practice-anchor" id="practice-question" tabIndex={-1}>
                       <h2>문장을 순서대로 놓으세요</h2>
                       <span className="label num">
-                        {arrQ.section.label}{practiceFilter === 'all' && ` · 풀 차례 ${arrangeDueCount}지문`}
+                        {arrQ.section.label}{practiceFilter === 'all' && ` · 풀 차례인 지문 ${arrangeDueCount}개`}
                       </span>
                       <p className="practice-review-note">{PRACTICE_NOTES[arrQ.reason]}</p>
                       {done ? (
@@ -2278,7 +2278,7 @@ export default function App() {
                           </button>
                         </span>
                         <span className="label num">
-                          {passageNo(targetPassage)} · 풀 차례 {titleDueCount}지문
+                          {passageNo(targetPassage)} · 풀 차례인 지문 {titleDueCount}개
                         </span>
                       </div>
                       <p className="practice-review-note">{PRACTICE_NOTES[ttlQ.reason]}</p>
@@ -2390,7 +2390,7 @@ export default function App() {
                     <div className="qmeta practice-anchor" id="practice-question" tabIndex={-1}>
                       <h2>문맥상 틀린 표현을 모두 고르세요</h2>
                       <span className="label num">
-                        {section.label}{practiceFilter === 'all' && ` · 풀 차례 ${vocabDueCount}지문`}
+                        {section.label}{practiceFilter === 'all' && ` · 풀 차례인 지문 ${vocabDueCount}개`}
                       </span>
                       <p className="practice-review-note">{PRACTICE_NOTES[vocQ.reason]}</p>
                     </div>
