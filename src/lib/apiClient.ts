@@ -1,6 +1,6 @@
 import type { VocabGrade } from '../types.ts'
 import type { SerializedFsrsCard } from './fsrsScheduler.ts'
-import type { ReviewMode } from './reviewMode.ts'
+import type { CramStyle, ReviewMode } from './reviewMode.ts'
 import type { UsageCount } from './usage.ts'
 
 export type { VocabGrade, SerializedFsrsCard }
@@ -44,6 +44,7 @@ export interface CustomFocusUnit {
 
 export interface UiPrefs {
   reviewMode?: ReviewMode
+  cramStyle?: CramStyle
   lastPassageId?: string
   source?: '모의고사' | '교과서'
   layout?: 'lr' | 'tb'

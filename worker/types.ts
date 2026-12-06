@@ -1,4 +1,4 @@
-import type { ReviewMode } from '../src/lib/reviewMode.ts'
+import type { CramStyle, ReviewMode } from '../src/lib/reviewMode.ts'
 
 export interface D1Meta {
   changed_db?: boolean
@@ -113,6 +113,7 @@ export type CustomFocusItem = CustomFocusUnit
 
 export interface UiPrefs {
   reviewMode?: ReviewMode
+  cramStyle?: CramStyle
   lastPassageId?: string
   source?: '모의고사' | '교과서'
   layout?: 'lr' | 'tb'

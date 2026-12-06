@@ -755,6 +755,22 @@ h2 {
   word-break: keep-all;
 }
 
+.sweep-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 8px;
+  pointer-events: auto;
+}
+
+.sweep-result button {
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--accent);
+  font-weight: 650;
+}
+
 .dock {
   pointer-events: auto;
   display: flex;
@@ -1624,6 +1640,14 @@ h2 {
 .review-mode-options button[aria-pressed="true"] {
   color: var(--ink);
   background: var(--paper);
+}
+
+.cram-settings {
+  margin-top: 6px;
+}
+
+.cram-settings > .review-mode-options {
+  margin: 0 6px 2px 0;
 }
 
 .review-settings p,

@@ -454,6 +454,21 @@ describe('Suite B — worker/sync.ts merge & node:sqlite D1 unit tests', () => {
     assert.deepEqual(snap.fsrsStates, [])
   })
 
+  test('cram style survives sync and drops unsupported values', () => {
+    const snapshot = createDefaultSyncSnapshot()
+    snapshot.userState.uiPrefs = { reviewMode: 'cram', cramStyle: 'sweep' }
+    const valid = validateAndNormalizeSyncSnapshot(snapshot)
+    assert.equal(valid.ok, true)
+    if (valid.ok) assert.deepEqual(valid.snapshot.userState.uiPrefs, snapshot.userState.uiPrefs)
+
+    const invalid = validateAndNormalizeSyncSnapshot({
+      ...snapshot,
+      userState: { ...snapshot.userState, uiPrefs: { cramStyle: 'invalid' } },
+    })
+    assert.equal(invalid.ok, true)
+    if (invalid.ok) assert.deepEqual(invalid.snapshot.userState.uiPrefs, {})
+  })
+
   test('validateAndNormalizeSyncSnapshot rejects malformed payloads and sanitizes edge inputs', () => {
     assert.equal(validateAndNormalizeSyncSnapshot(null).ok, false)
     assert.equal(validateAndNormalizeSyncSnapshot([]).ok, false)
@@ -2248,7 +2263,7 @@ describe('Suite D — Client fsrsPipelines, syncEngine, authStore & live E2E int
     const tA = '2026-09-05T09:00:00.000Z'
     writeUserGrade(1, 'user-a', storage)
     writeTutorialSeenVersion(2, 'user-a', storage)
-    writeUiPrefs({ layout: 'lr', showNumbers: false, ttsRate: 1.1 }, 'user-a', storage)
+    writeUiPrefs({ layout: 'lr', showNumbers: false, ttsRate: 1.1, cramStyle: 'sweep' }, 'user-a', storage)
     writePipelineCustomFocus(
       'cloze',
       { p2: [{ id: 'ua-1', sentenceIndex: 1, phrase: 'vivid', meaning: '생생한' }] },
@@ -2322,6 +2337,7 @@ describe('Suite D — Client fsrsPipelines, syncEngine, authStore & live E2E int
     importOwnerSnapshot(snapA, 'user-c', storage)
     const snapC = exportOwnerSnapshot('user-c', undefined, storage)
     assert.deepEqual(snapC, snapA)
+    assert.equal(readUiPrefs('user-c', storage).cramStyle, 'sweep')
     assert.equal(readTitleProgress('en', 'user-c', storage).cards.te1.reps, 1)
     assert.equal(readTitleProgress('ko', 'user-c', storage).cards.tk1.reps, 4)
 

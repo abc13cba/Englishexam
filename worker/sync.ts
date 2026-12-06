@@ -1,5 +1,5 @@
 import { authenticateRequest } from './auth.ts'
-import { isReviewMode } from '../src/lib/reviewMode.ts'
+import { isCramStyle, isReviewMode } from '../src/lib/reviewMode.ts'
 import {
   ApiError,
   RECALL_PIPELINES,
@@ -137,6 +137,7 @@ function normalizeUiPrefs(raw: unknown): UiPrefs {
     out.titleLang = raw.titleLang as UiPrefs['titleLang']
   }
   if (isReviewMode(raw.reviewMode)) out.reviewMode = raw.reviewMode
+  if (isCramStyle(raw.cramStyle)) out.cramStyle = raw.cramStyle
   if (typeof raw.showNumbers === 'boolean') {
     out.showNumbers = raw.showNumbers
   }

@@ -67,7 +67,11 @@ import {
   type TitleLang,
 } from './lib/fsrsPipelines'
 import type { AnkiProgress, RatingLabel, SerializedFsrsCard } from './lib/fsrsScheduler'
-import { DEFAULT_REVIEW_MODE, REVIEW_MODES, REVIEW_MODE_DESCRIPTIONS, REVIEW_MODE_LABELS, type ReviewMode } from './lib/reviewMode'
+import {
+  CRAM_STYLES, CRAM_STYLE_DESCRIPTIONS, CRAM_STYLE_LABELS, DEFAULT_CRAM_STYLE,
+  DEFAULT_REVIEW_MODE, REVIEW_MODES, REVIEW_MODE_DESCRIPTIONS, REVIEW_MODE_LABELS,
+  type CramStyle, type ReviewMode,
+} from './lib/reviewMode'
 import { createSyncEngine } from './lib/syncEngine'
 import { suggestMeanings } from './lib/meaningSuggestions'
 import { readReviewButtonVariant, readUsageEnabled, recordUsage, writeUsageEnabled } from './lib/usage'
@@ -144,6 +148,15 @@ const appSyncEngine = createSyncEngine({
   onSnapshotApplied: () => syncCallbackHolder.onSnapshotApplied?.(),
   onUnauthorized: () => syncCallbackHolder.onUnauthorized?.(),
 })
+
+type SweepItem = { passage: Passage; cardId: string }
+type SweepSession = {
+  items: SweepItem[]
+  index: number
+  missed: SweepItem[]
+  retry: boolean
+  done: boolean
+}
 
 const RATING_LABELS: RatingLabel[] = ['다시', '어려움', '보통', '쉬움']
 
@@ -547,6 +560,9 @@ export default function App() {
   const initialPrefs = useMemo(() => readUiPrefs(ownerId), []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [reviewMode, setReviewMode] = useState<ReviewMode>(initialPrefs.reviewMode ?? DEFAULT_REVIEW_MODE)
+  const [cramStyle, setCramStyle] = useState<CramStyle>(initialPrefs.cramStyle ?? DEFAULT_CRAM_STYLE)
+  const [sweep, setSweep] = useState<SweepSession | null>(null)
+  const sweeping = reviewMode === 'cram' && cramStyle === 'sweep'
   const [page, setPage] = useState<Page>('home')
   const [source, setSource] = useState<SourceType>(() =>
     initialPrefs.source === '교과서' ? '교과서' : '모의고사',
@@ -677,11 +693,12 @@ export default function App() {
         recallStyle: patch.recallStyle ?? recallStyle,
         titleLang: patch.titleLang ?? titleLang,
         reviewMode: patch.reviewMode ?? reviewMode,
+        cramStyle: patch.cramStyle ?? cramStyle,
       }
       writeUiPrefs(next, ownerId)
       scheduleSyncForOwner(ownerId)
     },
-    [activePassageId, grouping, layout, ownerId, recallStyle, reviewMode, scheduleSyncForOwner, showNumbers, showStudyExpressions, source, titleLang],
+    [activePassageId, cramStyle, grouping, layout, ownerId, recallStyle, reviewMode, scheduleSyncForOwner, showNumbers, showStudyExpressions, source, titleLang],
   )
 
   const updateLayout = (next: SheetLayout) => {
@@ -755,6 +772,7 @@ export default function App() {
       setRecallStyle(nextRecallStyle)
       setTitleLang(nextTitleLang)
       setReviewMode(prefs.reviewMode ?? DEFAULT_REVIEW_MODE)
+      setCramStyle(prefs.cramStyle ?? DEFAULT_CRAM_STYLE)
       setUserGrade(nextGrade)
       setRecallProgress(nextRecallProgress)
       setCustomFocus(nextCustomFocus)
@@ -806,6 +824,7 @@ export default function App() {
   useEffect(() => {
     if (prevOwnerIdRef.current !== ownerId) {
       prevOwnerIdRef.current = ownerId
+      setSweep(null)
       setRecallMode(false)
       setRecallCursor(0)
       setRevealed(false)
@@ -946,7 +965,7 @@ export default function App() {
     stopAudio()
   }, [currentPassage.id, stopAudio])
 
-  const changeSource = (nextSource: SourceType) => {
+  const changeSource = useCallback((nextSource: SourceType) => {
     const nextPassages = nextSource === '교과서' ? textbookNeungyul2Passages : mock2026SepG2Passages
     const nextSections = nextPassages.flatMap((p, idx) => getPassageSections(p, idx))
     setSource(nextSource)
@@ -955,10 +974,11 @@ export default function App() {
     setTtlQ(buildTtlQuestion(nextSource, nextPassages, titleLang, titleProgress[titleLang], seenTitleIds))
     setVocQ(buildVocQuestion(nextSections, vocabProgress, userGrade))
     return nextPassages
-  }
+  }, [arrangeProgress, seenTitleIds, titleLang, titleProgress, userGrade, vocabProgress])
 
   const switchSource = (nextSource: SourceType) => {
     if (nextSource === source) return
+    setSweep(null)
     stopAudio()
     clearSelection()
     setRecallMode(false)
@@ -976,6 +996,10 @@ export default function App() {
 
   const updateUserGrade = (nextGrade: VocabGrade) => {
     setUserGrade(nextGrade)
+    if (sweep) {
+      setSweep(null)
+      setRecallMode(false)
+    }
     writeUserGrade(nextGrade, ownerId)
     scheduleSyncForOwner(ownerId)
     setRecallCursor(0)
@@ -1089,7 +1113,12 @@ export default function App() {
     setTrashByStyle((prev) => ({ ...prev, [recallStyle]: nextMap }))
   }
 
-  const openPassageById = (passage: Passage, review?: { style: RecallStyle; cursor: number }) => {
+  const openPassageById = useCallback((
+    passage: Passage,
+    review?: { style: RecallStyle; cursor: number },
+    session: SweepSession | null = null,
+  ) => {
+    setSweep(session)
     stopAudio()
     clearSelection()
     if (passage.source !== source) {
@@ -1103,9 +1132,10 @@ export default function App() {
     setRecallCursor(review?.cursor ?? 0)
     setRevealed(false)
     window.scrollTo(0, 0)
-  }
+  }, [changeSource, clearSelection, persistUiPrefs, source, stopAudio])
 
   const navigate = (nextPage: Page) => {
+    setSweep(null)
     stopAudio()
     clearSelection()
     setPage(nextPage)
@@ -1178,7 +1208,41 @@ export default function App() {
     }
   }
 
+  const openSweepItem = useCallback((session: SweepSession, style: RecallStyle) => {
+    const item = session.items[session.index]
+    const cards = buildRecallCards(
+      style, item.passage, customFocus[style][item.passage.id] ?? [], userGrade,
+      trashByStyle[style][item.passage.id] ?? [],
+    )
+    const cursor = Math.max(0, cards.findIndex((card) => card.cardId === item.cardId))
+    openPassageById(item.passage, { style, cursor }, session)
+  }, [customFocus, openPassageById, trashByStyle, userGrade])
+
+  const startSweep = (style: RecallStyle, from?: Passage) => {
+    const start = from ? Math.max(0, sourcePassages.indexOf(from)) : 0
+    const ordered = [...sourcePassages.slice(start), ...sourcePassages.slice(0, start)]
+    const now = new Date()
+    const items = ordered.flatMap((passage) => {
+      const cards = buildRecallCards(
+        style, passage, customFocus[style][passage.id] ?? [], userGrade,
+        trashByStyle[style][passage.id] ?? [],
+      )
+      const cursor = pickNextDueRecallIndex(cards, recallProgress[style][passage.id], 0, now)
+      return cards[cursor] ? [{ passage, cardId: cards[cursor].cardId }] : []
+    })
+    if (!items.length) {
+      pushToast('info', '이 범위에는 복습할 표현이 없어요.')
+      return
+    }
+    openSweepItem({ items, index: 0, missed: [], retry: false, done: false }, style)
+  }
+
   const toggleRecall = () => {
+    if (!recallMode && sweeping) {
+      startSweep(recallStyle, currentPassage)
+      return
+    }
+    setSweep(null)
     stopAudio()
     setRecallMode((prev) => {
       const next = !prev
@@ -1198,6 +1262,10 @@ export default function App() {
 
   const changeRecallStyle = (style: RecallStyle) => {
     if (style === recallStyle) return
+    if (sweep) {
+      startSweep(style, currentPassage)
+      return
+    }
     setRecallStyle(style)
     persistUiPrefs({ recallStyle: style })
     const cards = buildRecallCards(
@@ -1256,6 +1324,22 @@ export default function App() {
       const now = new Date()
       const nextInOrder = (recallCursor + 1) % currentRecallCards.length
       if (reviewMode === 'cram') {
+        if (sweep && !sweep.done) {
+          const missed = !sweep.retry && (rating === '다시' || rating === '어려움')
+            ? [...sweep.missed, { passage: currentPassage, cardId: activeRecallCard.cardId }]
+            : sweep.missed
+          const index = sweep.index + 1
+          if (index < sweep.items.length) {
+            openSweepItem({ ...sweep, missed, index }, recallStyle)
+          } else {
+            setSweep({ ...sweep, missed, done: true })
+            setRecallMode(false)
+            setRevealed(false)
+          }
+          setActivity(recordDailyActivity(1, ownerId, now))
+          scheduleSyncForOwner(ownerId)
+          return
+        }
         const cardId = activeRecallCard.cardId
         const round = cramRoundRef.current ?? {
           remaining: currentRecallCards.filter((card) => card.cardId !== cardId).map((card) => card.cardId),
@@ -1313,15 +1397,17 @@ export default function App() {
     [
       activeRecallCard,
       currentDailyNewUsed,
-      currentPassage.id,
+      currentPassage,
       currentRecallCards,
       dailyNewByStyle,
+      openSweepItem,
       ownerId,
       recallCursor,
       recallProgress,
       recallStyle,
       reviewMode,
       scheduleSyncForOwner,
+      sweep,
     ],
   )
 
@@ -1334,6 +1420,7 @@ export default function App() {
         event.preventDefault()
         setRevealed(true)
       } else if (event.code === 'Escape') {
+        setSweep(null)
         setRecallMode(false)
         setRevealed(false)
       } else if (revealed && ['1', '2', '3', '4'].includes(event.key)) {
@@ -1568,7 +1655,9 @@ export default function App() {
 
   const startHomeReview = () => {
     if (usageEnabled) recordUsage('review_start', theme, buttonVariant)
-    if (reviewMode === 'cram') {
+    if (sweeping) {
+      startSweep(recallStyle)
+    } else if (reviewMode === 'cram') {
       openPassageById(lastOpenedPassage, { style: recallStyle, cursor: 0 })
     } else if (reviewTarget) {
       openPassageById(reviewTarget.passage, reviewTarget)
@@ -1723,10 +1812,10 @@ export default function App() {
             <section className="home-head" aria-labelledby="home-review-heading">
               <div>
                 <h1 id="home-review-heading">
-                  {reviewMode === 'cram' ? '시험 직전 집중 복습' : <>오늘 공부할 표현 <em className="num">{stats.totalDue}</em>개</>}
+                  {reviewMode === 'cram' ? '시험 직전 복습' : <>오늘 공부할 표현 <em className="num">{stats.totalDue}</em>개</>}
                 </h1>
                 {reviewMode === 'cram' ? (
-                  <p className="sub">{lastOpenedPassage.source} {passageNo(lastOpenedPassage)}부터 반복해요.</p>
+                  <p className="sub">{sweeping ? `${source} 전체 · 범위 훑기` : `${lastOpenedPassage.source} ${passageNo(lastOpenedPassage)}부터 반복해요.`}</p>
                 ) : reviewTarget ? (
                   <p className="sub">
                     {reviewTarget.isNew ? '새 표현' : '복습 차례'} · {reviewTarget.passage.source} {passageNo(reviewTarget.passage)} {reviewTarget.style === 'meaning' ? '해석' : '빈칸'}부터
@@ -1767,6 +1856,30 @@ export default function App() {
                   </button>
                 ))}
               </div>
+              {reviewMode === 'cram' && (
+                <div className="cram-settings">
+                  <div className="review-mode-options" role="group" aria-label="시험 직전 복습 방식">
+                    {CRAM_STYLES.map((style) => (
+                      <button key={style} type="button" aria-pressed={cramStyle === style} onClick={() => {
+                        setCramStyle(style)
+                        persistUiPrefs({ cramStyle: style })
+                      }}>
+                        {CRAM_STYLE_LABELS[style]}
+                      </button>
+                    ))}
+                  </div>
+                  {sweeping && (
+                    <div className="review-mode-options" role="group" aria-label="훑을 범위">
+                      {(['모의고사', '교과서'] as const).map((scope) => (
+                        <button key={scope} type="button" aria-pressed={source === scope} onClick={() => switchSource(scope)}>
+                          {scope}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <p>{CRAM_STYLE_DESCRIPTIONS[cramStyle]}</p>
+                </div>
+              )}
               <p>{REVIEW_MODE_DESCRIPTIONS[reviewMode]}</p>
             </section>
 
@@ -2699,9 +2812,24 @@ export default function App() {
       )}
 
       {page === 'passage' && (
-        <div className={recallMode ? 'dockwrap recall-dockwrap' : 'dockwrap'} ref={dockRef}>
+        <div className={recallMode || sweep?.done ? 'dockwrap recall-dockwrap' : 'dockwrap'} ref={dockRef}>
+          {sweep?.done && !pendingSelection && (
+            <div className="recall-review-note sweep-result">
+              <span role="status">{sweep.retry ? '헷갈린 표현 확인 완료' : `범위 훑기 완료 · ${sweep.items.length}개 지문`}</span>
+              {sweep.missed.length > 0 && (
+                <button type="button" onClick={() => openSweepItem(
+                  { items: sweep.missed, index: 0, missed: [], retry: true, done: false }, recallStyle,
+                )}>헷갈린 표현 {sweep.missed.length}개 다시</button>
+              )}
+              <button type="button" aria-label="복습 결과 닫기" onClick={() => setSweep(null)}>
+                <X size={15} aria-hidden="true" />
+              </button>
+            </div>
+          )}
           {recallTiming && !pendingSelection && (
-            <p className="recall-review-note" role="status">{reviewMode === 'cram' ? '시험 직전 · 한 바퀴 뒤 헷갈린 표현을 다시 봐요.' : RECALL_NOTES[recallTiming]}</p>
+            <p className="recall-review-note" role="status">{sweep ? (
+              `${sweep.retry ? '헷갈린 표현 다시 보기' : '범위 훑기 · 지문당 표현 1개'} · ${sweep.index + 1} / ${sweep.items.length}`
+            ) : reviewMode === 'cram' ? '시험 직전 · 한 바퀴 뒤 헷갈린 표현을 다시 봐요.' : RECALL_NOTES[recallTiming]}</p>
           )}
           {recallMode ? (
             <div className="dock">
@@ -2732,9 +2860,11 @@ export default function App() {
                   {recallStyle === 'meaning' ? '해석' : '빈칸'}
                 </button>
               )}
-              <span className={`msg num ${revealed ? 'only-d' : ''}`} title="현재 표현의 목록 위치">
-                {currentRecallCards.length > 0 ? `${(recallCursor % currentRecallCards.length) + 1} / ${currentRecallCards.length}` : '0 / 0'}
-              </span>
+              {!sweep && (
+                <span className={`msg num ${revealed ? 'only-d' : ''}`} title="현재 표현의 목록 위치">
+                  {currentRecallCards.length > 0 ? `${(recallCursor % currentRecallCards.length) + 1} / ${currentRecallCards.length}` : '0 / 0'}
+                </span>
+              )}
               <span className={`sep ${revealed ? 'only-d' : ''}`} />
               {revealed ? (
                 <span className="rate">
@@ -2754,7 +2884,7 @@ export default function App() {
                     정답 보기
                     <kbd>Space</kbd>
                   </button>
-                  {activeRecallCard && (
+                  {activeRecallCard && !sweep && (
                     <button
                       type="button"
                       title="현재 표현을 휴지통으로 보내기"
@@ -2828,7 +2958,7 @@ export default function App() {
                   </>
                 )}
               </button>
-              <button className="go" onClick={toggleRecall} disabled={currentRecallCards.length === 0}>
+              <button className="go" onClick={toggleRecall} disabled={!sweeping && currentRecallCards.length === 0}>
                 체화
               </button>
             </div>

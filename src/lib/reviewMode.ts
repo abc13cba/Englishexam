@@ -1,6 +1,24 @@
 export const REVIEW_MODES = ['cram', 'exam', 'steady'] as const
 export type ReviewMode = (typeof REVIEW_MODES)[number]
 
+export const CRAM_STYLES = ['focused', 'sweep'] as const
+export type CramStyle = (typeof CRAM_STYLES)[number]
+export const DEFAULT_CRAM_STYLE: CramStyle = 'focused'
+
+export function isCramStyle(value: unknown): value is CramStyle {
+  return value === 'focused' || value === 'sweep'
+}
+
+export const CRAM_STYLE_LABELS: Record<CramStyle, string> = {
+  focused: '한 지문 집중',
+  sweep: '범위 훑기',
+}
+
+export const CRAM_STYLE_DESCRIPTIONS: Record<CramStyle, string> = {
+  focused: '한 지문의 표현을 먼저 보고, 헷갈린 표현을 다시 봐요.',
+  sweep: '표현이 있는 지문마다 1개씩 봐요. 범위를 다 돈 뒤에 헷갈린 표현만 다시 볼 수 있어요.',
+}
+
 export const DEFAULT_REVIEW_MODE: ReviewMode = 'exam'
 
 export function isReviewMode(value: unknown): value is ReviewMode {
@@ -14,7 +32,7 @@ export const REVIEW_MODE_LABELS: Record<ReviewMode, string> = {
 }
 
 export const REVIEW_MODE_DESCRIPTIONS: Record<ReviewMode, string> = {
-  cram: '선택한 범위를 바로 반복해요. 기존 복습 날짜는 그대로 두고 공부한 횟수는 기록해요.',
+  cram: '공부한 횟수는 기록하고 기존 복습 날짜는 유지해요.',
   exam: '평가한 항목의 복습 간격을 더 짧게 잡아요. 다음 복습은 최대 14일 이내로 정해져요.',
   steady: '기억이 잘 나는 표현과 지문은 더 긴 간격으로 복습해요.',
 }

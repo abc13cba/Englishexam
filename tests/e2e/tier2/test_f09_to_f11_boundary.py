@@ -701,6 +701,50 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
         self.assertEqual(page.evaluate(fsrs_state), before)
         assert_no_horizontal_overflow(page)
 
+    def test_t2_f10_cram_sweep_visits_each_passage_before_retrying(self) -> None:
+        page = self.new_page(viewport=VIEWPORT_MOBILE_360, is_mobile=True, has_touch=True)
+        enter_app_as_guest(page, self.base_url)
+        scope = page.get_by_role('group', name='훑을 범위')
+        dock = page.locator('.dock')
+        status = page.locator('.dockwrap').get_by_role('status')
+        heading = page.locator('.phead h2')
+        fsrs_state = """() => Object.fromEntries(Object.entries(localStorage)
+            .filter(([key]) => key.startsWith('readon-fsrs:')))"""
+
+        page.get_by_role('button', name='시험 직전', exact=True).tap()
+        page.get_by_role('button', name='범위 훑기', exact=True).tap()
+        scope.get_by_role('button', name='교과서', exact=True).tap()
+        page.get_by_role('button', name='복습 시작', exact=True).tap()
+        status.get_by_text(re.compile(r'범위 훑기.*1 / 2')).wait_for()
+        first = heading.inner_text()
+        before = page.evaluate(fsrs_state)
+
+        dock.get_by_role('button', name='정답 보기', exact=True).tap()
+        dock.get_by_role('button', name=re.compile(r'^다시')).tap()
+        status.get_by_text(re.compile(r'범위 훑기.*2 / 2')).wait_for()
+        self.assertNotEqual(heading.inner_text(), first)
+        self.assertEqual(page.get_by_role('button', name='헷갈린 표현 1개 다시').count(), 0)
+
+        dock.get_by_role('button', name='정답 보기', exact=True).tap()
+        dock.get_by_role('button', name=re.compile(r'^쉬움')).tap()
+        status.get_by_text('범위 훑기 완료 · 2개 지문', exact=True).wait_for()
+        page.get_by_role('button', name='헷갈린 표현 1개 다시').tap()
+        status.get_by_text(re.compile(r'헷갈린 표현 다시 보기.*1 / 1')).wait_for()
+        self.assertEqual(heading.inner_text(), first)
+        dock.get_by_role('button', name='정답 보기', exact=True).tap()
+        dock.get_by_role('button', name=re.compile(r'^보통')).tap()
+        status.get_by_text('헷갈린 표현 확인 완료', exact=True).wait_for()
+        self.assertEqual(page.evaluate(fsrs_state), before)
+        assert_no_horizontal_overflow(page)
+
+        page.reload()
+        page.get_by_role('button', name='복습 시작', exact=True).wait_for()
+        self.assertEqual(page.get_by_role('button', name='범위 훑기', exact=True).get_attribute('aria-pressed'), 'true')
+        self.assertEqual(scope.get_by_role('button', name='교과서', exact=True).get_attribute('aria-pressed'), 'true')
+        _open_nav_tab(page, '지문')
+        dock.get_by_role('button', name='체화', exact=True).tap()
+        status.get_by_text(re.compile(r'범위 훑기.*1 / 2')).wait_for()
+
     def test_t2_f10_10_inline_meaning_prefers_custom_text_and_leaves_audio_separate(self) -> None:
         """A user's meaning replaces its exact phrase until dismissed, including alongside sentence audio."""
         page = self.new_page(viewport=VIEWPORT_MOBILE_360, is_mobile=True, has_touch=True)

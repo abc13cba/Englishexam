@@ -1,6 +1,7 @@
 import { createEmptyCard, fsrs, Rating, type Card, type CardInput, type FSRS } from 'ts-fsrs'
 import type { FocusUnit, Passage, PassageSentence, VocabGrade } from '../types.ts'
 import type { AnkiProgress, RatingLabel, SerializedFsrsCard } from './fsrsScheduler.ts'
+import { isCramStyle, isReviewMode } from './reviewMode.ts'
 import type {
   CustomFocusUnit,
   FsrsStateSlice,
@@ -317,9 +318,8 @@ function sanitizeUiPrefs(raw: unknown): UiPrefs {
   if (raw.titleLang === 'en' || raw.titleLang === 'ko') {
     out.titleLang = raw.titleLang
   }
-  if (raw.reviewMode === 'cram' || raw.reviewMode === 'exam' || raw.reviewMode === 'steady') {
-    out.reviewMode = raw.reviewMode
-  }
+  if (isReviewMode(raw.reviewMode)) out.reviewMode = raw.reviewMode
+  if (isCramStyle(raw.cramStyle)) out.cramStyle = raw.cramStyle
   if (typeof raw.showNumbers === 'boolean') {
     out.showNumbers = raw.showNumbers
   }
