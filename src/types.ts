@@ -12,7 +12,7 @@ export type ReviewLevel = '최상' | '상' | '중' | '하'
 export type VocabGrade = 1 | 2 | 3 | 4 | 5
 
 export type FocusUnit = {
-  /** Supabase focus_units.id. Seed data falls back to a content-based ID. */
+  /** Optional stable focus unit ID. Seed data falls back to a content-based ID. */
   id?: string
   phrase: string
   meaning: string
@@ -23,7 +23,7 @@ export type FocusUnit = {
 }
 
 export type PassageSentence = {
-  /** Supabase passage_sentences.id, used when a sentence itself is a review card. */
+  /** Optional stable sentence ID, used when a sentence itself is a review card. */
   id?: string
   /** Optional subheading that begins at this sentence (e.g. textbook section titles). */
   subheading?: string

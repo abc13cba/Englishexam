@@ -1,0 +1,699 @@
+"""Tier 2 E2E Boundary, Corner & Negative Tests — Features F-09, F-10, F-11 (15 tests).
+
+Covers:
+- T2-F09-01..05: Tutorial Step 1 skip persistence, Step 1/Step 5 button bounds, AuthScreen non-blocking, replay state preservation, rapid clicks
+- T2-F10-01..05: 360x740 dock & header fit, 27-sentence Textbook arrange ergonomics, 390x844 >=44px tap targets, 60-sentence layout combo zero overflow
+- T2-F11-01..05: Unknown /api/* JSON 404, wrong HTTP method 405/404, corrupt localStorage resilience, dist zero Supabase strings, 5-way concurrent PUT /api/sync
+"""
+
+from __future__ import annotations
+
+import concurrent.futures
+import re
+from pathlib import Path
+from typing import Any
+
+from playwright.sync_api import Locator, Page
+
+from tests.e2e import REPO_ROOT
+from tests.e2e.conftest import E2ETestCase
+from tests.e2e.harness import (
+    VIEWPORT_DESKTOP_1280,
+    VIEWPORT_MOBILE_360,
+    VIEWPORT_MOBILE_390,
+    ApiClient,
+    assert_dock_within_viewport,
+    assert_min_tap_targets,
+    assert_no_horizontal_overflow,
+    assert_no_select_elements,
+    assert_two_column_lr,
+    ensure_dist_built,
+    enter_app_as_guest,
+    goto_app,
+)
+
+_RE_TUTORIAL_DIALOG = re.compile(r"튜토리얼|사용법|시작\s*가이드|가이드|read:on", re.I)
+_RE_TUTORIAL_TRIGGER = re.compile(r"튜토리얼|사용법|도움말|가이드|\?", re.I)
+_RE_TUTORIAL_SKIP = re.compile(r"건너뛰기|닫기|나중에", re.I)
+_RE_TUTORIAL_NEXT = re.compile(r"^다음$|다음\s*단계", re.I)
+_RE_TUTORIAL_PREV = re.compile(r"^이전$|이전\s*단계", re.I)
+_RE_TUTORIAL_FINISH = re.compile(r"시작하기|완료|학습\s*시작", re.I)
+
+
+def _wait_for_tutorial_dialog(page: Page, timeout_ms: int = 5000) -> Locator:
+    """Strictly wait for TutorialModal dialog to become visible."""
+    dlg = page.get_by_role("dialog", name=_RE_TUTORIAL_DIALOG)
+    try:
+        dlg.first.wait_for(state="visible", timeout=timeout_ms)
+        return dlg.first
+    except Exception:
+        # Fallback: check any visible dialog containing '1 / 5' or '튜토리얼'
+        any_dialogs = page.get_by_role("dialog")
+        for idx in range(any_dialogs.count()):
+            cand = any_dialogs.nth(idx)
+            if cand.is_visible():
+                txt = cand.inner_text()
+                if re.search(r"1\s*/\s*5|튜토리얼|사용법|시작하기", txt):
+                    return cand
+        raise AssertionError(
+            "F-09 requirement not met: TutorialModal (role='dialog') did not auto-open on first visit."
+        )
+
+
+def _is_tutorial_dialog_visible(page: Page) -> bool:
+    dlg = page.get_by_role("dialog", name=_RE_TUTORIAL_DIALOG)
+    if dlg.count() > 0 and dlg.first.is_visible():
+        return True
+    any_dialogs = page.get_by_role("dialog")
+    for idx in range(any_dialogs.count()):
+        cand = any_dialogs.nth(idx)
+        try:
+            if cand.is_visible() and re.search(r"[1-5]\s*/\s*5|튜토리얼|사용법", cand.inner_text()):
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def _click_header_tutorial_replay(page: Page) -> None:
+    header = page.locator("header").first
+    btn = header.get_by_role("button", name=_RE_TUTORIAL_TRIGGER)
+    if btn.count() == 0 or not btn.first.is_visible():
+        raise AssertionError(
+            "F-09 requirement not met: Header tutorial replay button ('?' / '사용법' / '튜토리얼') not found in <header>."
+        )
+    btn.first.click()
+
+
+def _open_nav_tab(page: Page, tab_name: str) -> None:
+    page.get_by_role("navigation", name="주요 메뉴").get_by_role("button", name=tab_name, exact=True).click()
+
+
+def _select_source_tab(page: Page, source_name: str) -> None:
+    page.get_by_role("tablist", name="출처 선택").get_by_role("tab", name=source_name, exact=True).click()
+
+
+# ---------------------------------------------------------------------------
+# Feature F-09 Boundary & Negative Tests (T2-F09-01..05)
+# ---------------------------------------------------------------------------
+
+
+class TestT2F09TutorialBoundary(E2ETestCase):
+    """T2-F09-01..05: Tutorial boundary, dismissal persistence, AuthScreen isolation, replay, rapid-click safety."""
+
+    def test_t2_f09_01_skip_tutorial_step1_persists_no_nag_on_reload(self) -> None:
+        """T2-F09-01: Skipping tutorial on Step 1 persists tutorialSeenVersion and does NOT reopen after reload."""
+        page = self.new_page(viewport=VIEWPORT_DESKTOP_1280)
+        enter_app_as_guest(page, self.base_url, dismiss_tutorial=False)
+
+        dlg = _wait_for_tutorial_dialog(page)
+        self.assertRegex(dlg.inner_text(), r"1\s*/\s*5", "Tutorial must open at Step 1 / 5.")
+
+        skip_btn = dlg.get_by_role("button", name=_RE_TUTORIAL_SKIP)
+        if skip_btn.count() > 0 and skip_btn.first.is_visible():
+            skip_btn.first.click()
+        else:
+            page.keyboard.press("Escape")
+        dlg.wait_for(state="hidden", timeout=4000)
+
+        # Verify tutorialSeenVersion persisted in localStorage
+        has_seen_persisted = bool(
+            page.evaluate(
+                r"""() => {
+                    for (let i = 0; i < localStorage.length; i++) {
+                        const k = localStorage.key(i) || '';
+                        const v = localStorage.getItem(k) || '';
+                        if (/tutorial/i.test(k) && v && v !== '0' && v !== 'false') return true;
+                        if (/user-?state|sync/i.test(k) && /tutorialSeenVersion["']?\s*:\s*[1-9]/.test(v)) return true;
+                    }
+                    return false;
+                }"""
+            )
+        )
+        self.assertTrue(
+            has_seen_persisted,
+            "Skipping tutorial on Step 1 must persist tutorialSeenVersion >= 1 in localStorage.",
+        )
+
+        # Reload page and verify tutorial does NOT auto-open again
+        page.reload(wait_until="domcontentloaded")
+        enter_app_as_guest(page, self.base_url, dismiss_tutorial=False)
+        page.wait_for_timeout(1200)
+        self.assertFalse(
+            _is_tutorial_dialog_visible(page),
+            "Tutorial re-opened after reload despite being skipped on Step 1!",
+        )
+
+    def test_t2_f09_02_tutorial_step1_prev_disabled_and_step5_completes(self) -> None:
+        """T2-F09-02: Step 1 disables/hides '이전'; Step 5 replaces '다음' with completion CTA and closes cleanly."""
+        page = self.new_page(viewport=VIEWPORT_DESKTOP_1280)
+        enter_app_as_guest(page, self.base_url, dismiss_tutorial=False)
+
+        dlg = _wait_for_tutorial_dialog(page)
+        self.assertRegex(dlg.inner_text(), r"1\s*/\s*5")
+
+        # On Step 1: '이전' must be absent/hidden OR disabled
+        prev_btn = dlg.get_by_role("button", name=_RE_TUTORIAL_PREV)
+        if prev_btn.count() > 0 and prev_btn.first.is_visible():
+            self.assertTrue(
+                prev_btn.first.is_disabled(),
+                "On Tutorial Step 1, visible '이전' button must be disabled.",
+            )
+
+        # Advance 4 times from Step 1 -> Step 5
+        for expected_step in range(2, 6):
+            next_btn = dlg.get_by_role("button", name=_RE_TUTORIAL_NEXT)
+            self.assertGreater(
+                next_btn.count(),
+                0,
+                f"Expected '다음' button on Step {expected_step - 1} of 5.",
+            )
+            next_btn.first.click()
+            self.assertRegex(
+                dlg.inner_text(),
+                rf"{expected_step}\s*/\s*5",
+                f"Expected step indicator '{expected_step} / 5' after clicking '다음'.",
+            )
+
+        # On Step 5: '다음' must be absent/hidden and finish CTA must complete & close dialog
+        next_on_5 = dlg.get_by_role("button", name=_RE_TUTORIAL_NEXT)
+        if next_on_5.count() > 0:
+            self.assertFalse(
+                next_on_5.first.is_visible(),
+                "On Step 5 of 5, '다음' must be replaced by completion CTA (not overflow to Step 6).",
+            )
+        finish_btn = dlg.get_by_role("button", name=_RE_TUTORIAL_FINISH)
+        self.assertGreater(
+            finish_btn.count(),
+            0,
+            "On Step 5 of 5, completion button ('시작하기'/'완료') must be visible.",
+        )
+        finish_btn.first.click()
+        dlg.wait_for(state="hidden", timeout=4000)
+
+    def test_t2_f09_03_tutorial_does_not_obscure_unauthenticated_auth_screen(self) -> None:
+        """T2-F09-03: Fresh unauthenticated load shows AuthScreen unobstructed; tutorial appears only after entering app."""
+        page = self.new_page(viewport=VIEWPORT_DESKTOP_1280)
+        goto_app(page, self.base_url, "/")
+
+        # Wait for AuthScreen password input (F-08 + F-09 requirement)
+        pw_input = page.locator('input[type="password"]').first
+        try:
+            pw_input.wait_for(state="visible", timeout=6000)
+        except Exception as exc:
+            raise AssertionError(
+                "F-08/F-09 requirement not met: AuthScreen (password input) did not render on fresh unauthenticated load."
+            ) from exc
+
+        page.wait_for_timeout(800)
+        self.assertFalse(
+            _is_tutorial_dialog_visible(page),
+            "TutorialModal must NOT appear on top of unauthenticated AuthScreen blocking login/register.",
+        )
+
+        # Enter via Guest button -> tutorial MUST auto-open after entering app
+        guest_btn = page.get_by_role("button", name=re.compile(r"게스트|체험|둘러보기|로그인\s*없이|비회원", re.I))
+        self.assertGreater(guest_btn.count(), 0, "Guest entry button must be visible on AuthScreen.")
+        guest_btn.first.click()
+        page.get_by_role("navigation", name="주요 메뉴").wait_for(state="visible", timeout=8000)
+
+        dlg = _wait_for_tutorial_dialog(page, timeout_ms=5000)
+        self.assertTrue(dlg.is_visible(), "TutorialModal must auto-open once user enters the app from AuthScreen.")
+
+    def test_t2_f09_04_replay_tutorial_preserves_active_page_and_passage(self) -> None:
+        """T2-F09-04: Replaying tutorial from Passage 24번 and closing returns to Passage 24번 intact."""
+        page = self.new_page(viewport=VIEWPORT_DESKTOP_1280)
+        enter_app_as_guest(page, self.base_url, dismiss_tutorial=True)
+
+        _open_nav_tab(page, "지문")
+        _select_source_tab(page, "모의고사")
+        page.get_by_role("tablist", name="지문 선택").get_by_role("tab", name="24번", exact=True).click()
+        self.assertIn("Attention Literacy", page.locator(".phead").inner_text())
+
+        # Replay tutorial from header '?' button
+        _click_header_tutorial_replay(page)
+        dlg = _wait_for_tutorial_dialog(page, timeout_ms=5000)
+        self.assertRegex(dlg.inner_text(), r"1\s*/\s*5", "Replayed tutorial must start at Step 1 / 5.")
+
+        # Close tutorial
+        close_btn = dlg.get_by_role("button", name=_RE_TUTORIAL_SKIP)
+        if close_btn.count() > 0 and close_btn.first.is_visible():
+            close_btn.first.click()
+        else:
+            page.keyboard.press("Escape")
+        dlg.wait_for(state="hidden", timeout=4000)
+
+        # Verify Passage 24번 is still active and undisturbed
+        self.assertIn(
+            "Attention Literacy",
+            page.locator(".phead").inner_text(),
+            "Closing replayed tutorial must preserve active Passage 24번.",
+        )
+        tab_24 = page.get_by_role("tablist", name="지문 선택").get_by_role("tab", name="24번", exact=True)
+        self.assertEqual(tab_24.get_attribute("aria-selected"), "true")
+
+    def test_t2_f09_05_tutorial_rapid_clicks_stay_bounded_1_to_5(self) -> None:
+        """T2-F09-05: Rapidly clicking Next/Finish 10 times stays within [1..5] and closes cleanly with 0 errors."""
+        page = self.new_page(viewport=VIEWPORT_DESKTOP_1280)
+        enter_app_as_guest(page, self.base_url, dismiss_tutorial=False)
+
+        dlg = _wait_for_tutorial_dialog(page)
+        for _ in range(10):
+            if not dlg.is_visible():
+                break
+            txt = dlg.inner_text()
+            self.assertNotRegex(
+                txt,
+                r"(?:0|6|7|8|9|10)\s*/\s*5|NaN|undefined",
+                f"Invalid tutorial step indicator encountered during rapid clicking: {txt!r}",
+            )
+            action = dlg.get_by_role("button", name=_RE_TUTORIAL_NEXT).or_(
+                dlg.get_by_role("button", name=_RE_TUTORIAL_FINISH)
+            )
+            if action.count() > 0 and action.first.is_visible():
+                action.first.click()
+            else:
+                break
+
+        dlg.wait_for(state="hidden", timeout=4000)
+
+
+# ---------------------------------------------------------------------------
+# Feature F-10 Boundary & Negative Tests (T2-F10-01..05)
+# ---------------------------------------------------------------------------
+
+
+class TestT2F10MobileUxBoundary(E2ETestCase):
+    """T2-F10-01..05: Ultra-narrow 360px dock/header/27-sent arrange, 390px >=44px tap targets, 60-sent layout combos."""
+
+    def test_t2_f10_01_mobile_360_dock_fits_completely_without_clipping(self) -> None:
+        """T2-F10-01: At 360x740, .dock fits inside [0..360] in reading, recall pre-reveal, and recall 4-rating states."""
+        page = self.new_page(viewport=VIEWPORT_MOBILE_360)
+        enter_app_as_guest(page, self.base_url)
+
+        _open_nav_tab(page, "지문")
+        assert_no_horizontal_overflow(page, "360 passage reading")
+        assert_dock_within_viewport(page, "360 reading dock")
+
+        # Enter 체화 mode (pre-reveal)
+        page.locator(".dock").get_by_role("button", name="체화", exact=True).click()
+        page.locator(".dock").get_by_role("button", name=re.compile(r"정답\s*보기")).wait_for(
+            state="visible", timeout=4000
+        )
+        assert_no_horizontal_overflow(page, "360 recall pre-reveal")
+        assert_dock_within_viewport(page, "360 recall pre-reveal dock")
+
+        # Reveal -> 4 rating buttons (다시/어려움/보통/쉬움)
+        page.locator(".dock").get_by_role("button", name=re.compile(r"정답\s*보기")).click()
+        page.locator(".dock").get_by_role("button", name=re.compile(r"보통")).wait_for(state="visible", timeout=4000)
+        assert_no_horizontal_overflow(page, "360 recall rating")
+        assert_dock_within_viewport(page, "360 recall rating dock")
+
+    def test_t2_f10_02_mobile_360_header_fits_without_wrapping_or_clipping(self) -> None:
+        """T2-F10-02: At 360x740, header logo, 3 tabs, '?' tutorial button, and Account button fit within 360px without overlap."""
+        page = self.new_page(viewport=VIEWPORT_MOBILE_360)
+        enter_app_as_guest(page, self.base_url)
+
+        assert_no_horizontal_overflow(page, "360 header")
+
+        # Verify all expected header controls exist: logo, 3 nav tabs, tutorial '?', account button
+        header = page.locator("header").first
+        self.assertGreater(header.get_by_role("button", name=_RE_TUTORIAL_TRIGGER).count(), 0,
+                           "F-09/F-10: Header must include tutorial '?' button at 360px.")
+        account_trigger = header.get_by_role("button", name=re.compile(r"계정|내\s*정보|프로필|관리자|게스트|로그인", re.I))
+        self.assertGreater(account_trigger.count(), 0,
+                           "F-08/F-10: Header must include Account/Profile trigger button at 360px.")
+
+        geom = page.evaluate(
+            """() => {
+                const header = document.querySelector('header');
+                if (!header) return null;
+                const hr = header.getBoundingClientRect();
+                const vw = window.innerWidth;
+                const buttons = [];
+                for (const btn of header.querySelectorAll('button')) {
+                    const st = getComputedStyle(btn);
+                    if (st.display === 'none' || st.visibility === 'hidden') continue;
+                    const r = btn.getBoundingClientRect();
+                    if (r.width === 0 || r.height === 0) continue;
+                    buttons.push({
+                        label: (btn.innerText || btn.getAttribute('aria-label') || '').trim(),
+                        left: r.left,
+                        right: r.right,
+                        top: r.top,
+                        bottom: r.bottom,
+                        width: r.width,
+                        height: r.height,
+                    });
+                }
+                const overlaps = [];
+                for (let i = 0; i < buttons.length; i++) {
+                    for (let j = i + 1; j < buttons.length; j++) {
+                        const a = buttons[i];
+                        const b = buttons[j];
+                        const xOverlap = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+                        const yOverlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+                        if (xOverlap > 2 && yOverlap > 2) {
+                            overlaps.push([a.label, b.label]);
+                        }
+                    }
+                }
+                return {
+                    vw,
+                    headerScrollW: header.scrollWidth,
+                    headerRight: hr.right,
+                    headerHeight: hr.height,
+                    buttons,
+                    overlaps,
+                };
+            }"""
+        )
+        self.assertIsNotNone(geom)
+        self.assertLessEqual(
+            geom["headerScrollW"],
+            geom["vw"] + 1,
+            f"Header scrollWidth ({geom['headerScrollW']}px) exceeds 360px viewport.",
+        )
+        self.assertGreaterEqual(len(geom["buttons"]), 6, f"Expected >=6 visible header buttons (logo+3 nav+?+account), got {geom['buttons']}")
+        for btn in geom["buttons"]:
+            self.assertGreaterEqual(btn["left"], -1, f"Header button {btn['label']!r} clips left: {btn}")
+            self.assertLessEqual(btn["right"], geom["vw"] + 1, f"Header button {btn['label']!r} clips right of 360px: {btn}")
+        self.assertEqual(geom["overlaps"], [], f"Header buttons overlap at 360px: {geom['overlaps']}")
+
+    def test_t2_f10_03_long_textbook_27_sentence_arrange_usable_on_360(self) -> None:
+        """T2-F10-03: 27-sentence '2과 · Classifying Galaxies' arrange collapses empty slots on 360x740 with 0 overflow."""
+        page = self.new_page(viewport=VIEWPORT_MOBILE_360)
+        enter_app_as_guest(page, self.base_url)
+
+        _open_nav_tab(page, "유형연습")
+        _select_source_tab(page, "교과서")
+        prac_tabs = page.get_by_role("tablist", name="유형 선택")
+        prac_tabs.get_by_role("button", name="무작위 배열").or_(
+            prac_tabs.get_by_role("tab", name="무작위 배열")
+        ).first.click()
+
+        sec_pick = page.get_by_role("tablist", name=re.compile(r"소제목"))
+        sec_pick.get_by_role("tab", name=re.compile(r"Classifying\s*Galaxies")).first.click()
+
+        assert_no_select_elements(page, "360 27-sent arrange")
+        assert_no_horizontal_overflow(page, "360 27-sent arrange")
+
+        pool_opts = page.locator(".opt-list button.opt")
+        self.assertEqual(pool_opts.count(), 27, "2과 · Classifying Galaxies must render 27 sentence options.")
+
+        # F-10 ergonomics: empty slots must be collapsed so first option card isn't pushed below a 1,600px empty-slot wall
+        first_opt_doc_top = float(
+            page.evaluate(
+                """() => {
+                    const el = document.querySelector('.opt-list .opt');
+                    if (!el) return -1;
+                    return el.getBoundingClientRect().top + window.scrollY;
+                }"""
+            )
+        )
+        self.assertGreater(first_opt_doc_top, 0)
+        self.assertLess(
+            first_opt_doc_top,
+            740 * 1.5,
+            f"F-10 ergonomics violated on 27-sentence 'Classifying Galaxies' at 360x740: "
+            f"first option card is at y={first_opt_doc_top:.0f}px (>= {740 * 1.5:.0f}px) due to uncollapsed empty slots!",
+        )
+
+        # Picking an option still works cleanly with 0 overflow
+        pool_opts.first.click()
+        self.assertIn("1/27문장", page.locator(".qmeta").inner_text())
+        assert_no_horizontal_overflow(page, "360 27-sent arrange after pick")
+
+    def test_t2_f10_04_mobile_390_primary_tap_targets_min_44px(self) -> None:
+        """T2-F10-04: On 390x844 mobile, primary interactive touch targets meet >= 44px minimum size."""
+        page = self.new_page(viewport=VIEWPORT_MOBILE_390)
+        enter_app_as_guest(page, self.base_url)
+
+        # Home primary targets: nav tabs, main CTA, practice rows
+        assert_min_tap_targets(page, "header .nav button", min_px=44.0, label="390 home nav tabs")
+        assert_min_tap_targets(page, ".cta", min_px=44.0, label="390 home main CTA")
+        assert_min_tap_targets(page, ".t-prac .row", min_px=44.0, label="390 home practice rows")
+
+        # Passage bottom dock buttons (reading + recall)
+        _open_nav_tab(page, "지문")
+        assert_min_tap_targets(page, ".dock button", min_px=44.0, label="390 passage reading dock buttons")
+        page.locator(".dock").get_by_role("button", name="체화", exact=True).click()
+        assert_min_tap_targets(page, ".dock button", min_px=44.0, label="390 recall dock buttons")
+
+        # Practice '제목·주장' choice buttons (.ttl-opts .opt)
+        _open_nav_tab(page, "유형연습")
+        prac_tabs = page.get_by_role("tablist", name="유형 선택")
+        prac_tabs.get_by_role("button", name=re.compile(r"제목·주장|제목\s*판단")).or_(
+            prac_tabs.get_by_role("tab", name=re.compile(r"제목·주장|제목\s*판단"))
+        ).first.click()
+        assert_min_tap_targets(page, ".ttl-opts button.opt", min_px=44.0, label="390 title choice buttons")
+
+    def test_t2_f10_05_textbook_60_sentence_all_layout_combos_zero_overflow_360(self) -> None:
+        """T2-F10-05: Cycling lr/tb x paired/separate x numbers on 60-sentence Textbook 2과 keeps 0 overflow at 360x740."""
+        page = self.new_page(viewport=VIEWPORT_MOBILE_360)
+        enter_app_as_guest(page, self.base_url)
+
+        _open_nav_tab(page, "지문")
+        _select_source_tab(page, "교과서")
+        page.get_by_role("tablist", name="지문 선택").get_by_role("tab", name="2과", exact=True).click()
+
+        subheadings = ("Science Is for Everyone", "Classifying Galaxies", "Chasing Steve")
+        dir_btn = page.locator(".dock").get_by_role("button", name="방향 전환")
+        grp_btn = page.locator(".dock").get_by_role("button", name="보기 방식 전환")
+        num_btn = page.locator(".dock").get_by_role("button", name="번호", exact=True)
+
+        def check_state(label: str, expect_lr: bool) -> None:
+            assert_no_select_elements(page, label)
+            assert_no_horizontal_overflow(page, label)
+            assert_dock_within_viewport(page, label)
+            if expect_lr:
+                assert_two_column_lr(page, label)
+            sheet_txt = page.locator(".sheet").inner_text()
+            for sub in subheadings:
+                self.assertIn(sub, sheet_txt, f"[{label}] Missing subheading {sub!r} in Textbook 2과.")
+
+        # State 1: lr + paired (default)
+        check_state("360 tb2 lr+paired", expect_lr=True)
+
+        # State 2: lr + separate
+        grp_btn.click()
+        check_state("360 tb2 lr+separate", expect_lr=True)
+
+        # State 3: tb + separate
+        dir_btn.click()
+        check_state("360 tb2 tb+separate", expect_lr=False)
+
+        # State 4: tb + paired
+        grp_btn.click()
+        check_state("360 tb2 tb+paired", expect_lr=False)
+
+        # Toggle 번호 off & back on in lr + paired
+        dir_btn.click()
+        num_btn.click()
+        check_state("360 tb2 lr+paired hideNumbers", expect_lr=True)
+        num_btn.click()
+        check_state("360 tb2 lr+paired showNumbers", expect_lr=True)
+
+
+# ---------------------------------------------------------------------------
+# Feature F-11 Boundary & Negative Tests (T2-F11-01..05)
+# ---------------------------------------------------------------------------
+
+
+class TestT2F11ReleaseResilienceBoundary(E2ETestCase):
+    """T2-F11-01..05: API 404/405 JSON errors, corrupt localStorage resilience, dist Supabase scan, concurrent sync."""
+
+    def test_t2_f11_01_unknown_api_route_returns_json_404_not_spa_html(self) -> None:
+        """T2-F11-01: GET /api/does-not-exist returns 404 application/json {error: {code, message}} (not SPA HTML)."""
+        self.require_api()
+        client = self.new_api_client()
+        resp = client.get("/api/does-not-exist")
+        self.assertEqual(resp.status, 404, f"Expected 404 for unknown API route, got {resp.status}: {resp.text[:250]}")
+        self.assertIn("application/json", resp.content_type.lower())
+        self.assertNotIn("<html", resp.text.lower())
+        self.assertIsInstance(resp.json_data, dict)
+        err = resp.json_data.get("error")
+        self.assertIsInstance(err, dict)
+        self.assertTrue(err.get("code") and err.get("message"))
+
+    def test_t2_f11_02_wrong_http_method_returns_405_or_404_json_never_500(self) -> None:
+        """T2-F11-02: Wrong HTTP methods on API endpoints return 404/405 JSON error, never 500 or HTML."""
+        self.require_api()
+        client = self.new_api_client()
+        probes = [
+            ("DELETE /api/health", client.delete("/api/health")),
+            ("GET /api/auth/login", client.get("/api/auth/login")),
+            ("DELETE /api/sync", client.delete("/api/sync")),
+        ]
+        for label, resp in probes:
+            self.assertIn(
+                resp.status,
+                (404, 405),
+                f"[{label}] Expected 404 or 405 (never 500 or 200 HTML), got {resp.status} "
+                f"(ct={resp.content_type!r}): {resp.text[:250]}",
+            )
+            self.assertIn("application/json", resp.content_type.lower(), f"[{label}] Expected JSON response.")
+            self.assertIsInstance(resp.json_data, dict)
+            err = resp.json_data.get("error")
+            self.assertIsInstance(err, dict, f"[{label}] Expected {{error: {{code, message}}}} body.")
+
+    def test_t2_f11_03_corrupt_localstorage_json_does_not_crash_app(self) -> None:
+        """T2-F11-03: Seeding malformed JSON into localStorage before load renders app cleanly with 0 pageerrors."""
+        page = self.new_page(viewport=VIEWPORT_DESKTOP_1280)
+        # Seed corrupt JSON BEFORE first navigation via add_init_script
+        page.context.add_init_script(
+            """() => {
+                if (!window.__readonCorruptSeeded) {
+                    window.__readonCorruptSeeded = true;
+                    try {
+                        localStorage.setItem('readon-fsrs:recall-meaning:local:mock-2026-09-18', '{corrupt::json');
+                        localStorage.setItem('readon-daily-activity', 'not-json[[[');
+                        localStorage.setItem('readon-daily-activity:local', '{broken');
+                        localStorage.setItem('readon-user-grade', 'NaN');
+                        localStorage.setItem('readon-ui-prefs', '{bad');
+                        localStorage.setItem('readon-trash:recall-meaning', '[[[');
+                    } catch (_) {}
+                }
+            }"""
+        )
+
+        enter_app_as_guest(page, self.base_url)
+
+        # Navigate across Home -> Passage (18번) -> Practice to verify zero runtime crashes
+        _open_nav_tab(page, "지문")
+        self.assertGreater(page.locator("[data-sidx]").count(), 0, "Passage sentences must render despite corrupt localStorage.")
+        _open_nav_tab(page, "유형연습")
+        self.assertGreater(page.locator(".card").count(), 0, "Practice card must render despite corrupt localStorage.")
+
+        diag = self.page_diagnostics(page)
+        self.assertIsNotNone(diag)
+        assert diag is not None
+        self.assertEqual(diag.pageerrors, [], f"Corrupt localStorage caused uncaught pageerror(s): {diag.pageerrors}")
+
+    def test_t2_f11_04_prod_dist_bundle_zero_supabase_strings(self) -> None:
+        """T2-F11-04: Production build dist/assets/*.js contains zero leftover Supabase references."""
+        ensure_dist_built(REPO_ROOT, build_mode="auto")
+        assets_dir = Path(REPO_ROOT) / "dist" / "assets"
+        self.assertTrue(assets_dir.is_dir(), f"Missing production assets directory: {assets_dir}")
+
+        js_files = sorted(assets_dir.glob("*.js"))
+        self.assertGreater(len(js_files), 0, f"No JS bundle files found in {assets_dir}")
+
+        forbidden_patterns = [
+            re.compile(r"supabase\.co", re.I),
+            re.compile(r"VITE_SUPABASE", re.I),
+            re.compile(r"@supabase/supabase-js", re.I),
+        ]
+        hits: list[str] = []
+        for js_file in js_files:
+            content = js_file.read_text(encoding="utf-8", errors="replace")
+            for pat in forbidden_patterns:
+                m = pat.search(content)
+                if m:
+                    hits.append(f"{js_file.name}: matched {m.group(0)!r}")
+
+        self.assertEqual(
+            hits,
+            [],
+            f"Production dist bundle still contains legacy Supabase strings: {hits}",
+        )
+
+    def test_t2_f11_05_concurrent_put_sync_burst_5_parallel_no_lock_errors(self) -> None:
+        """T2-F11-05: 5 parallel PUT /api/sync requests for same user all return 200 (zero 500/lock errors) with consistent GET."""
+        self.require_api()
+        admin_info = self.ensure_admin_and_invite()
+        invite = admin_info["inviteCode"]
+        self.assertTrue(invite)
+
+        username = self.unique_username("burst")
+        reg_client = self.new_api_client()
+        r_reg = reg_client.post(
+            "/api/auth/register",
+            json_body={
+                "username": username,
+                "displayName": "Burst User",
+                "password": "pass1234",
+                "inviteCode": invite,
+            },
+        )
+        self.assertEqual(r_reg.status, 201, f"Burst user registration failed: {r_reg.text[:250]}")
+        session_cookie = reg_client.get_cookie("readon_session")
+        self.assertTrue(session_cookie, "Expected readon_session cookie after registration.")
+
+        base_url = self.base_url
+
+        def send_sync(idx: int) -> tuple[int, int, Any, str]:
+            c = ApiClient(base_url)
+            c.set_raw_cookie(f"readon_session={session_cookie}")
+            ts = f"2026-10-02T10:00:0{idx}.000Z"
+            payload = {
+                "updatedAt": ts,
+                "userState": {
+                    "userGrade": 3,
+                    "tutorialSeenVersion": 1,
+                    "uiPrefs": {"lastPassageId": "mock-2026-09-18"},
+                    "customFocus": {"recall-meaning": {}, "recall-cloze": {}},
+                    "trash": {"recall-meaning": {}, "recall-cloze": {}},
+                    "dailyNew": {"recall-meaning": {}, "recall-cloze": {}},
+                    "dailyActivity": {"2026-10-02": idx + 1},
+                    "seenTitleIds": [f"mock-2026-09-18:en:{idx + 1}"],
+                },
+                "fsrsStates": [
+                    {
+                        "pipeline": "recall-meaning",
+                        "scopeId": "mock-2026-09-18",
+                        "updatedAt": ts,
+                        "cards": {
+                            f"mock-2026-09-18:{idx}:burst_{idx}": {
+                                "due": "2026-10-12T00:00:00.000Z",
+                                "stability": 4.0 + idx,
+                                "difficulty": 5.0,
+                                "elapsed_days": 1,
+                                "scheduled_days": 4,
+                                "learning_steps": 0,
+                                "reps": 1,
+                                "lapses": 0,
+                                "state": 2,
+                                "last_review": ts,
+                            }
+                        },
+                    }
+                ],
+            }
+            resp = c.put("/api/sync", json_body=payload)
+            return idx, resp.status, resp.json_data, resp.text[:300]
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+            futures = [pool.submit(send_sync, i) for i in range(5)]
+            results = [f.result() for f in futures]
+
+        for idx, status, jdata, raw in results:
+            self.assertEqual(
+                status,
+                200,
+                f"Concurrent PUT /api/sync #{idx} failed with HTTP {status} (expected 200, zero 500/SQLITE_BUSY): {raw}",
+            )
+            self.assertIsInstance(jdata, dict)
+            self.assertIn("merged", jdata)
+            self.assertIn("syncedAt", jdata)
+
+        # Final GET /api/sync must return valid, consistent snapshot
+        final_resp = reg_client.get("/api/sync")
+        self.assertEqual(final_resp.status, 200, f"Final GET /api/sync failed: {final_resp.text[:300]}")
+        snap = final_resp.json_data
+        self.assertIsInstance(snap, dict)
+        self.assertIn("userState", snap)
+        self.assertIn("fsrsStates", snap)
+
+        act_val = snap["userState"]["dailyActivity"].get("2026-10-02", 0)
+        self.assertGreaterEqual(act_val, 1, f"Final dailyActivity missing after concurrent burst: {snap['userState']}")
+        self.assertLessEqual(act_val, 5)
+        seen_ids = snap["userState"].get("seenTitleIds", [])
+        self.assertGreaterEqual(len(seen_ids), 1, "Expected persisted seenTitleIds after concurrent burst.")
+        self.assertEqual(len(seen_ids), len(set(seen_ids)), f"Duplicate seenTitleIds after concurrent burst: {seen_ids}")
+        matching_states = [
+            s for s in snap["fsrsStates"]
+            if s.get("pipeline") == "recall-meaning" and s.get("scopeId") == "mock-2026-09-18"
+        ]
+        self.assertEqual(len(matching_states), 1)
+        self.assertGreaterEqual(len(matching_states[0].get("cards", {})), 1)

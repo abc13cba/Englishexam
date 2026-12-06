@@ -13,18 +13,21 @@ src/content/
 ├── mock2026SepG2.ts                 # 모의고사 21지문 원문 + 해석 + focus(grade, isKeyword)
 ├── textbookNeungyul2.ts             # 교과서 2·4과 원문 + 소제목 + 해석 + focus(grade, isKeyword)
 └── generated/
-    ├── index.ts                     # 모든 생성 뱅크 통합 re-export
-    ├── vocabTransformsMock.ts       # 모의고사 21지문 전체 표현 유의어·반의어·꼬인어 (각 3후보)
-    ├── vocabTransformsTextbook.ts   # 교과서 2·4과 전체 표현 유의어·반의어·꼬인어 (각 3후보)
-    ├── titleBankMock.ts             # 모의고사 21지문 × (영어 4세트 + 한글 4세트) = 168문항
-    ├── titleBankTextbook.ts         # 교과서 2·4과 × (영어 4세트 + 한글 4세트) = 16문항 (+ 소제목 확장 가능)
-    ├── arrangementCues.ts           # 모의21 + 교과7소제목 전체 문장 연결 단서/역할 메타데이터
+    ├── types.ts                     # 공유 스키마 (VocabTransformEntry, TitleQuestion, LevelTestQuestion 등)
+    ├── index.ts                     # 통합 re-export (vocabTransformsMock/Textbook, allVocabTransforms, titleBankMock/Textbook, allTitleQuestions, levelTestBank)
+    ├── vocabTransformsMockA.ts      # 모의고사 18~31번 (11지문, 110+표현 × 9후보 = 990+후보)
+    ├── vocabTransformsMockB.ts      # 모의고사 32~41~42번 (10지문, 119+표현 × 9후보 = 1,071+후보)
+    ├── vocabTransformsTextbook.ts   # 교과서 2·4과 (7소제목, 110+표현 × 9후보 = 990+후보)
+    ├── titleBankMockA.ts            # 모의고사 18~31번 제목·주장 (11 × [EN 5 + KO 5] = 110문항)
+    ├── titleBankMockB.ts            # 모의고사 32~41~42번 제목·주장 (10 × [EN 5 + KO 5] = 100문항)
+    ├── titleBankTextbook.ts         # 교과서 2·4과 제목·주장 (2 × [EN 2 + KO 2] = 8문항, 4:10 비율)
     └── levelTestBank.ts             # 1~5등급 × 각 20문항 = 100문항 적응형 진단 풀
+    # (보류 / 선택 확장: arrangementCues.ts — 기존 무작위 배열 28단위 FSRS 유지)
 ```
 
 ---
 
-## 2. TypeScript 스키마 정의
+## 2. TypeScript 스키마 정의 (`src/content/generated/types.ts`)
 
 ### 2.1 `FocusUnit` 확장 (`src/types.ts`)
 ```ts
@@ -35,8 +38,8 @@ export type FocusUnit = {
   phrase: string
   meaning: string
   level?: '최상' | '상' | '중' | '하'
-  /** 1등급(최상) ~ 5등급(기초) */
-  grade: VocabGrade
+  /** 1등급(최상) ~ 5등급(기초) — Phase 0에서 100% 명시 태깅 */
+  grade?: VocabGrade
   /** 5등급 기초어라도 지문 핵심 반복 키워드이면 true → 어휘 변형에 반드시 포함 */
   isKeyword?: boolean
 }
@@ -46,39 +49,59 @@ export type FocusUnit = {
 ```ts
 export type TransformKind = 'syn' | 'ant' | 'skew'
 
-export type VocabTransformEntry = {
-  /** 문맥상 자연스러운 유의어/패러프레이징 3개 */
-  syn: [string, string, string]
-  /** 논리·의미를 반대로 뒤집는 반의어 3개 */
-  ant: [string, string, string]
-  /** 품사·문법은 일치하되 문맥과 무관한 꼬인어 3개 (고등 어휘 수준, 반복 금지) */
-  skew: [string, string, string]
+export type VocabTransformKey = `${string}:${number}:${string}`
+
+export interface VocabTransformEntry {
+  /** 문맥상 자연스러운 유의어/패러프레이징 (>= 3개, 품사·시제·관사·대소문자 일치) */
+  syn: [string, string, string, ...string[]]
+  /** 논리·의미를 반대로 뒤집는 반의어 (>= 3개) */
+  ant: [string, string, string, ...string[]]
+  /** 품사·문법은 일치하되 문맥과 무관한 꼬인어 (>= 3개, 전역 재사용 <= 4회) */
+  skew: [string, string, string, ...string[]]
 }
 
-// Key: `${passageId}:${sentenceIndex}:${phrase}`
+// 확정 조회 키(src/App.tsx, vocabTransforms.ts와 동일): `${passageId}:${sentenceIndex}:${phrase}`
+// sentenceIndex는 passage.sentences 내 0-based 글로벌 인덱스(교과서도 과 전체 기준 0-based)
 export type VocabTransformMap = Record<string, VocabTransformEntry>
 ```
+- 배럴 re-export(`src/content/generated/index.ts`): `vocabTransformsMock`, `vocabTransformsTextbook`, `allVocabTransforms`.
 
-### 2.3 제목 판단 5지선다 뱅크 (`TitleQuestionItem`)
+### 2.3 제목·주장 5지선다 뱅크 (`TitleQuestion`)
+> `제목(title)` · `주장(claim)` · `요지(gist)` 세 유형을 **`제목·주장`** 단일 유형으로 통합 출제합니다.
+
 ```ts
-export type TitleTrapType = 'too-narrow' | 'too-broad' | 'polarity-flip' | 'topic-drift'
+export type TrapType = 'too-narrow' | 'too-broad' | 'polarity-flip' | 'topic-drift'
 
-export type TitleOption = {
+export type TitleLang = 'en' | 'ko'
+
+export type TitleStyle = 'title' | 'claim' | 'gist'
+
+export interface TitleOption {
   text: string
-  correct: boolean
-  trapType?: TitleTrapType
-  reason: string // 한국어 짧은 해설 (1문장)
+  isCorrect: boolean
+  /** isCorrect === false일 때 필수, isCorrect === true일 때 생략 */
+  trapType?: TrapType
+  /** 간결한 한국어 해설 (정답 근거 또는 함정 설명) */
+  reason: string
 }
 
-export type TitleQuestionItem = {
-  id: string               // 예: 'ttl-en:mock-2026-09-30:1'
-  passageId: string        // 예: 'mock-2026-09-30' | 'tb-neungyul-2-l2'
-  lang: 'en' | 'ko'
-  options: [TitleOption, TitleOption, TitleOption, TitleOption, TitleOption] // 정확히 5개
+export interface TitleQuestion {
+  /** 전역 고유 ID (예: 'mock-2026-09-18:en:1' 또는 'tb-neungyul-2-l2:ko:2') */
+  id: string
+  /** Passage.id와 일치 */
+  passageId: string
+  lang: TitleLang
+  /** 제목·주장·요지 통합 유형 스타일 */
+  style: TitleStyle
+  /** 정확히 5개 선지, isCorrect === true 정확히 1개 */
+  options: [TitleOption, TitleOption, TitleOption, TitleOption, TitleOption]
 }
 ```
+- 배럴 re-export(`src/content/generated/index.ts`): `titleBankMock`(210문항), `titleBankTextbook`(8문항), `allTitleQuestions`(218문항).
 
-### 2.4 무작위 배열 연결 단서 (`ArrangementCueMap`)
+### 2.4 무작위 배열 연결 단서 (`ArrangementCueMap`) — 보류 / 선택 확장 (Deferred)
+> `무작위 배열`은 이미 원문 전체 문장 셔플과 `arrange` FSRS가 28개 단위에서 정상 동작하므로 그대로 유지합니다. `ArrangementCueMap`은 본 배치 생성 범위에서 보류(선택 확장) 처리하며, QA 게이트 필수 요건이 아닙니다.
+
 ```ts
 export type SentenceRole = '도입' | '문제제기' | '부연' | '예시' | '반전' | '인과' | '근거' | '결론'
 
@@ -94,34 +117,60 @@ export type ArrangementCueMap = Record<string, ArrangementCue[]>
 
 ### 2.5 적응형 어휘 수준 테스트 뱅크 (`LevelTestQuestion`)
 ```ts
-export type LevelTestQuestion = {
+export interface LevelTestQuestion {
+  /** 전역 고유 ID (예: 'lt-g1-01') */
   id: string
   grade: VocabGrade
-  source: '모의고사' | '교과서'
-  passageId: string
   phrase: string
-  correctMeaning: string
-  distractors: [string, string, string] // 정답과 중복·유의 관계 금지
+  /** 정확한 한국어 뜻 */
+  answer: string
+  /** 정답과 중복·유의 관계 금지 (정확히 3개 한국어 뜻) */
+  distractors: [string, string, string]
+  sourcePassageId?: string
 }
 ```
+- 배럴 re-export(`src/content/generated/index.ts`): `levelTestBank`(100문항 = `1~5등급` × 각 20문항).
 
 ---
 
-## 3. 자동 품질 검증 게이트 (QA Checks — 필수 0 에러)
+## 3. 자동 품질 검증 게이트 (QA Gate — `scripts/validate-banks.mts`, 필수 0 에러)
 
-문제 생성 완료 후 아래 10개 검증 항목을 Node 스크립트(`scripts/validate-banks.mts`)로 전수 검사합니다.
+`scripts/validate-banks.mts`는 아래 **9개 자동 규칙(`RULE-1` ~ `RULE-9`)**을 1:1 규칙 ID로 검사하며, 모든 실패를 `[RULE-X] <file> <key>: <message>` 형식으로 출력하고 1건이라도 오류가 있으면 비정상 종료(`exit 1`)합니다.
 
-1. **원문 부분문자열 100% 일치**: 모든 `focus.phrase`가 `sentence.en.includes(phrase)`를 만족할 것.
-2. **어휘 변형 합집합 100% 커버리지**: `grade <= 4 || isKeyword === true`인 모든 표현이 `vocabTransforms`에 빠짐없이 존재할 것 (누락 0).
-3. **후보 개수 및 중복 검사**: 각 표현의 `syn`, `ant`, `skew`가 모두 3개 이상이며, 원문 표현과 대소문자 무시 비교 시 동일하지 않고, 9개 후보 간 중복이 없을 것.
-4. **관사(`a`/`an`) 충돌 0건**: 원문에서 표현 바로 앞이 `a `이면 자음 발음 시작, `an `이면 모음 발음 시작(예외 발음 단어 `honest/hour/unique/user/European` 등 화이트리스트 처리).
-5. **대소문자 일치 100%**: 원문 표현이 대문자로 시작하면 모든 치환 후보도 대문자로 시작할 것(고유명사 예외 제외).
-6. **꼬인어 다양성 검증**: 동일한 꼬인어 문자열이 전체 뱅크에서 **최대 4회 이하**로만 등장할 것 (`umbrella`, `sandwich` 같은 도배 원천 차단!).
-7. **제목 판단 5지선다 무결성**:
-   - 모든 `TitleQuestionItem`의 `options.length === 5`
-   - `correct === true`인 항목이 정확히 1개
-   - 4개 오답 모두 `trapType`과 `reason`이 비어 있지 않고 중복 텍스트가 없을 것
-   - 각 지문/과당 `lang: 'en'` 4개 이상, `lang: 'ko'` 4개 이상 존재할 것
-8. **무작위 배열 해설 정합성**: 28개 단위(모의21 + 교과7)의 모든 문장 수와 `ArrangementCue[]` 길이가 100% 일치할 것.
-9. **수준 테스트 균형 검증**: `1~5등급` 각 20문항 이상(총 100문항+), 정답과 오답 3개 간 중복 없음.
-10. **TypeScript & 프로덕션 빌드 통과**: `npm run lint && npm run build` 종료 코드 `0`.
+- Phase 0 기준 데이터 검증(`RULE-1`): `node --experimental-strip-types scripts/validate-banks.mts --phase0`
+- 전체 문제 뱅크 통합 QA 검증(`RULE-1` ~ `RULE-9`): `node --experimental-strip-types scripts/validate-banks.mts`
+
+1. **`RULE-1` — 원문 부분문자열 일치, 고유 키 및 명시적 `grade` (1..5)** *(`--phase0` & 전체)*:
+   - 모든 `passage.id` 전역 고유 및 비어 있지 않은 `sentences` 확인.
+   - 모든 `focus.phrase`와 `focus.meaning`이 공백 정리된 비어 있지 않은 문자열이며 `sentence.en.includes(focus.phrase)` 100% 일치.
+   - 동일 문장 내 `${passageId}:${sentenceIndex}:${phrase}` 중복 없음 및 `parseVocabTransformKey` 왕복 무결성 확인.
+   - 100% 모든 focus 항목이 명시적 정수 `grade ∈ {1, 2, 3, 4, 5}`를 가지며 `isKeyword`는 제공 시 `boolean`.
+2. **`RULE-2` — 어휘 변형 100% 커버리지 및 키 정합성**:
+   - `grade <= 4 || isKeyword === true` 합집합을 포함한 모의고사·교과서 **전체 focus 표현 100%**가 해당 버킷(`vocabTransformsMock` / `vocabTransformsTextbook`)과 `allVocabTransforms`에 빠짐없이 존재할 것.
+   - 모든 키가 `${passageId}:${sentenceIndex}:${phrase}` 형식으로 파싱되고 실제 코퍼스 표현과 1:1 일치하며 고아(orphan) 키나 버킷 불일치가 없을 것.
+3. **`RULE-3` — 후보 개수(`>= 3`), 비어 있음/중복/원문 동일 금지**:
+   - 모든 항목의 `syn`, `ant`, `skew`가 각각 **3개 이상**이며, 각 후보는 앞뒤 공백이 없는 비어 있지 않은 문자열.
+   - 원문 `phrase`와 대소문자 무시 비교 시 동일하지 않고, 항목 내 모든 후보(`syn`/`ant`/`skew` 전체) 간 중복이 없을 것.
+4. **`RULE-4` — 발음 기반 부정관사(`a`/`an`) 정합성**:
+   - 원문 첫 등장 위치(`sentence.indexOf(phrase)`) 바로 앞이 `a`/`an`인 경우 이중 관사 금지 및 발음 기반 모음/자음 일치 검증(`honest`/`hour`/`honor`/`heir`/`herb`, `unique`/`useful`/`European`/`one`, 약어 `MBA`/`FBI`/`EU`/`AI` vs `URL`/`USB`/`NASA`/`UNESCO`, 서수 `8th`/`11th`/`18th` 화이트리스트 포함).
+   - 후보 문자열 내부에 포함된 `a`/`an` 표현도 동일하게 검사.
+5. **`RULE-5` — 대소문자 보존 정합성**:
+   - 원문 표현이 대문자로 시작하면 치환 후보도 대문자로 시작할 것.
+   - 원문 표현이 소문자로 시작하면 치환 후보도 소문자로 시작할 것(두문자어 `AI`/`NASA`, 하이픈 단문자 `X-ray`, 대명사 `I`, 고유명사 화이트리스트 예외 허용).
+6. **`RULE-6` — 전역 꼬인어(`skew`) 재사용 상한 (`<= 4`)**:
+   - `allVocabTransforms` 전체에서 정규화된 동일 꼬인어 문자열이 **최대 4회 이하**로만 등장할 것.
+7. **`RULE-7` — `제목·주장` 5지선다 무결성 및 4:10 비율 강제**:
+   - 모든 `TitleQuestion`은 전역 고유 `id`, 유효한 `passageId`, `lang ∈ {'en', 'ko'}`, `style ∈ {'title', 'claim', 'gist'}`, `options.length === 5`.
+   - `isCorrect === true`인 항목이 정확히 1개(`trapType` 생략), `isCorrect === false` 4개 모두 유효한 `trapType`(`TrapType`) 보유, 5개 선지 모두 비어 있지 않은 한국어 `reason` 보유.
+   - 문항 내 선지 중복, 동일 `(passageId, lang)` 내 정답 중복 및 5선지 지문 복제 금지; 영어/한글 언어 정상성 검사 통과.
+   - **모의고사 (21지문)**: 각 지문당 `en >= 5` AND `ko >= 5` (총 210문항+).
+   - **교과서 (2과)**: 각 과당 `en >= 2` AND `ko >= 2` (총 8문항+, 모의고사 대비 **정확한 4:10 비율**).
+   - `titleBankMock` + `titleBankTextbook`과 `allTitleQuestions` 간 버킷·ID 100% 일치.
+8. **`RULE-8` — `levelTestBank` 등급 균형 및 한국어 뜻 무결성**:
+   - `1~5등급` 각 **20문항 이상**(총 100문항+), `id`·`phrase` 전역 고유, 유효한 `sourcePassageId`(지정 시).
+   - `answer`와 3개 `distractors` 모두 비어 있지 않은 한국어 뜻이며 정답-오답 및 오답 간 중복 금지.
+9. **`RULE-9` — 전체 28개 단위 결정적 어휘 변형 시뮬레이션 검증**:
+   - 모의고사 21지문 + 교과서 7소제목 = **28개 단위**에 대해 단위당 5회(총 140회) 결정적 PRNG(Mulberry32)로 `grade <= 4 || isKeyword` 합집합 문장당 1개 치환을 시뮬레이션(`syn`/`ant`/`skew` 전 유형 순환).
+   - 모든 단위에서 치환 슬롯 `>= 1`, 원문 정상 치환, 이중 공백 미발생, 관사(`RULE-4`)·대소문자(`RULE-5`) 정합성 100% 통과.
+
+> **참고 (모듈 C 보류 & 빌드 게이트)**: `arrangementCues`(모듈 C)는 기존 `무작위 배열` + `arrange` FSRS 28단위를 유지하므로 본 QA 게이트에서 **보류/선택 확장**으로 처리합니다. QA 게이트 0 에러 통과 후 최종적으로 `npm run lint && npm run build` 종료 코드 `0`을 함께 확인합니다.

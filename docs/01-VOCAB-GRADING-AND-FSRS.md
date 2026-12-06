@@ -40,7 +40,7 @@ $$
 ### 2.1 출제 형식
 - **문항 수**: 기본 **10문항** (경계선 점수 시 최대 12문항까지 연장 가능)
 - **UI**: 영어 표현 제시(선택적으로 짧은 문맥 힌트) → **한국어 뜻 4지선다 + `모름` 버튼**
-- **출제 풀**: 모의고사·교과서 전체 표현 중 `1~5등급`별로 변별력이 명확하고 뜻이 겹치지 않는 대표 문항 풀(등급당 최소 15개 이상, 총 75개+ 확보).
+- **출제 풀**: 모의고사·교과서 전체 표현 중 `1~5등급`별로 변별력이 명확하고 뜻이 겹치지 않는 대표 문항 풀(등급당 20문항, 총 100문항 확보).
 
 ### 2.2 적응형 난이도 조절 알고리즘 (Staircase / CAT-lite)
 1. 시작 등급: `currentGrade = 3` (중간 난이도부터 시작)
@@ -69,14 +69,16 @@ $$
 |---|---|---|---|
 | `recall-meaning` | 지문 체화 · 해석 | `readon-fsrs:recall-meaning:{owner}:{passageId}` | 표현 단위 (`focus` + 해석 전용 내 표현) |
 | `recall-cloze` | 지문 체화 · 빈칸 | `readon-fsrs:recall-cloze:{owner}:{passageId}` | 표현 단위 (`focus` + 빈칸 전용 내 표현) |
-| `title-en` | 제목 판단 · 영어 | `readon-fsrs:title-en:{owner}` | 지문/과 ID |
-| `title-ko` | 제목 판단 · 한글 | `readon-fsrs:title-ko:{owner}` | 지문/과 ID |
+| `title-en` | 제목·주장 · 영어 | `readon-fsrs:title-en:{owner}` | 지문/과 ID |
+| `title-ko` | 제목·주장 · 한글 | `readon-fsrs:title-ko:{owner}` | 지문/과 ID |
 | `vocab-transform` | 어휘 변형 | `readon-fsrs:vocab-transform:{owner}` | 모의고사 지문 ID / 교과서 소제목 ID |
 | `arrange` | 무작위 배열 | `readon-fsrs:arrange:{owner}` | 모의고사 지문 ID / 교과서 소제목 ID |
 
 - **개별 지문/소제목 집중 연습 연동**: `무작위 배열`과 `어휘 변형`에서 `전체` 대신 특정 지문/소제목을 골라 연습해도 해당 단위의 FSRS 스케줄이 정상 갱신되므로, 다시 `전체`로 돌아오면 이미 연습한 단위는 FSRS에 따라 자동으로 후순위로 밀립니다.
 
 - **FSRS 파라미터**: `fsrs-v6-default` (`request_retention: 0.9`, `maximum_interval: 365`, `enable_fuzz: true`, `learning_steps: ['1m', '10m']`, `relearning_steps: ['10m']`).
+
+- **멀티유저 네임스페이스 & D1 동기화**: `{owner}`는 로그인 시 `user.id`, 게스트 모드 시 `'local'`을 사용합니다. 6개 파이프라인 상태는 오프라인 우선으로 저장되며 `/api/sync`에서 카드별 `last_review` 타임스탬프(동률 시 `reps` → `lapses`) 기준으로 결정적 병합됩니다.
 
 ---
 
@@ -105,8 +107,8 @@ $$
 LLM 미연동 상태에서 어휘의 **추가 / 삭제 / 복구**는 100% 사용자 수동 조작입니다.
 
 ### 5.1 데이터 구조 (파이프라인별 독립 저장)
-- 수동 추가 표현: `readon-custom:{pipeline}` → `Record<passageId, CustomFocusUnit[]>`
-- 휴지통 카드 ID 목록: `readon-trash:{pipeline}` → `Record<passageId, TrashedEntry[]>`
+- 수동 추가 표현: `readon-custom:{owner}:{pipeline}` → `Record<passageId, CustomFocusUnit[]>` (`/api/sync`의 `userState.customFocus`에 포함되어 동기화)
+- 휴지통 카드 ID 목록: `readon-trash:{owner}:{pipeline}` → `Record<passageId, TrashedEntry[]>` (`/api/sync`의 `userState.trash`에 포함되어 동기화)
   ```ts
   type TrashedEntry = {
     cardId: string

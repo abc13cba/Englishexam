@@ -1,6 +1,12 @@
 node_modules/
 dist/
 .artifacts/
+.agents/
+.wrangler/
+__pycache__/
+*.pyc
+.pytest_cache/
 .env
 .env.*
 !.env.example
+
