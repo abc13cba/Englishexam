@@ -1,4 +1,4 @@
-"""Tier 3 Cross-Feature Pairwise Tests — Auth, Cloud Sync, Admin & Mobile Auth UX (T3-06..10, T3-14)."""
+"""Tier 3 Cross-Feature Pairwise Tests — Auth, Cloud Sync, Admin & Mobile Auth UX."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ from tests.e2e.tier3 import (
 
 
 class TestTier3PairwiseAuthSyncUX(E2ETestCase):
-    """6 cross-feature pairwise tests covering Auth, 6-Pipeline FSRS Sync, Tutorial Sync, Admin & Mobile Auth UX."""
+    """Cross-feature tests covering auth, sync, admin and mobile account UX."""
 
     def test_t3_06_six_fsrs_pipelines_custom_focus_trash_sync_across_contexts(self) -> None:
         """T3-06 (F-07 x F-08): All 6 FSRS pipelines + custom focus + trash sync to D1 & restore on Device B."""
@@ -652,3 +652,37 @@ class TestTier3PairwiseAuthSyncUX(E2ETestCase):
 
         primary_sheet_btns = sheet.get_by_role("button", name=re.compile(r"튜토리얼|로그아웃|재발급|복사|저장|변경"))
         assert_min_tap_targets(page, primary_sheet_btns, min_px=44.0, label="T3-14 AccountSheet primary buttons 360px")
+
+    def test_t3_15_member_nickname_change_keeps_login_and_syncs_to_new_device(self) -> None:
+        """A member can rename their profile on mobile and sign in elsewhere with the same ID."""
+        self.require_api()
+        invite_code = self.ensure_admin_and_invite()["inviteCode"]
+        username = self.unique_username("nickname")
+        password = "pw_nickname_2026"
+        mobile = self.new_page(viewport=VIEWPORT_MOBILE_360, is_mobile=True, has_touch=True)
+        register_user_ui(
+            mobile, self.base_url, username=username, password=password,
+            display_name="공부 친구", invite_code=invite_code,
+        )
+        api = api_client_from_page(mobile, self.base_url)
+        before = api.get("/api/auth/me").json_data["user"]
+
+        sheet = open_account_sheet(mobile)
+        sheet.get_by_role("button", name="닉네임 변경", exact=True).tap()
+        nickname = sheet.get_by_role("textbox", name="닉네임", exact=True)
+        self.assertEqual(nickname.input_value(), "공부 친구")
+        nickname.fill("   ")
+        sheet.get_by_role("button", name="닉네임 저장", exact=True).tap()
+        sheet.get_by_role("alert").get_by_text("닉네임을 1~40자로 입력해 주세요.").wait_for()
+        nickname.fill("  영어 지문 탐험가  ")
+        sheet.get_by_role("button", name="닉네임 저장", exact=True).tap()
+        sheet.get_by_role("heading", name="영어 지문 탐험가", exact=True).wait_for()
+        sheet.get_by_text(f"@{username}", exact=True).wait_for()
+        current = api.get("/api/auth/me").json_data["user"]
+        self.assertEqual(current, {**before, "displayName": "영어 지문 탐험가"})
+        assert_no_horizontal_overflow(mobile)
+
+        desktop = self.new_page(viewport=VIEWPORT_DESKTOP_1280)
+        login_user_ui(desktop, self.base_url, username=username, password=password)
+        desktop.locator(".top-acct-label").filter(has_text=re.compile(r"^영어 지문 탐험가$")).wait_for()
+        self.assertEqual(api_client_from_page(desktop, self.base_url).get("/api/auth/me").json_data["user"], current)

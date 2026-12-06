@@ -126,7 +126,7 @@ export function AuthScreen({
     }
     if (tab === 'register') {
       if (cleanDisplayName.length > 40) {
-        setError('표시 이름은 40자 이하로 입력해 주세요.')
+        setError('닉네임은 40자 이하로 입력해 주세요.')
         return
       }
       if (!isFirstAdminSetup && cleanInvite.length === 0) {
@@ -241,7 +241,7 @@ export function AuthScreen({
             {tab === 'register' && (
               <div className="auth-field">
                 <label className="label" htmlFor="auth-display-name">
-                  표시 이름 (선택)
+                  닉네임 (선택)
                 </label>
                 <input
                   id="auth-display-name"

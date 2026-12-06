@@ -1514,6 +1514,35 @@ describe('Suite C — Live wrangler dev + Local SQLite D1 HTTP integration tests
     const member2User = regMember2.json.user as Record<string, unknown>
     assert.equal(member2User.role, 'member')
     assert.equal(member2User.username, 'member02')
+
+    const profilePath = '/api/auth/profile'
+    const changeProfile = {
+      method: 'PATCH',
+      body: { expectedUserId: member2User.id, displayName: '  문장 탐험가  ' },
+    }
+    assert.equal((await anon.request(profilePath, changeProfile)).status, 401)
+    const wrongAccount = await member2.request(profilePath, {
+      method: 'PATCH',
+      body: { expectedUserId: adminUser.id, displayName: '다른 계정 이름' },
+    })
+    assert.equal(wrongAccount.status, 409)
+    assertErrorShape(wrongAccount.json, 'ACCOUNT_CHANGED')
+    for (const displayName of ['', 'x'.repeat(41), '두\n줄']) {
+      const invalid = await member2.request(profilePath, {
+        method: 'PATCH',
+        body: { expectedUserId: member2User.id, displayName },
+      })
+      assert.equal(invalid.status, 400)
+      assertErrorShape(invalid.json, 'INVALID_DISPLAY_NAME')
+    }
+    const profile = await member2.request(profilePath, changeProfile)
+    assert.equal(profile.status, 200)
+    assert.deepEqual(profile.json.user, { ...member2User, displayName: '문장 탐험가' })
+    assert.deepEqual((await member2.request('/api/auth/me')).json.user, profile.json.user)
+    const renamedList = await admin.request('/api/admin/users')
+    const renamedMember = (renamedList.json.users as Array<Record<string, unknown>>)
+      .find((user) => user.id === member2User.id)
+    assert.equal(renamedMember?.displayName, '문장 탐험가')
     assert.equal('inviteCode' in regMember2.json, false)
 
     // 5. Duplicate username (case-insensitive) & input validation

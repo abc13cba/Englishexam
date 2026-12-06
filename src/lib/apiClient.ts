@@ -198,6 +198,7 @@ export interface ApiClient {
   login(body: LoginRequest): Promise<LoginResponse>
   logout(): Promise<OkResponse>
   me(): Promise<MeResponse>
+  updateDisplayName(displayName: string, expectedUserId: string): Promise<MeResponse>
   changePassword(body: ChangePasswordRequest): Promise<OkResponse>
   adminListUsers(): Promise<AdminUsersResponse>
   adminRotateInviteCode(body?: RotateInviteCodeRequest): Promise<RotateInviteCodeResponse>
@@ -357,6 +358,9 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
     },
     me() {
       return request<MeResponse>('/api/auth/me', { method: 'GET' })
+    },
+    updateDisplayName(displayName, expectedUserId) {
+      return request<MeResponse>('/api/auth/profile', { method: 'PATCH', body: { displayName, expectedUserId } })
     },
     changePassword(body) {
       return request<OkResponse>('/api/auth/change-password', { method: 'POST', body })

@@ -9,6 +9,7 @@ import {
   handleLogout,
   handleMe,
   handleRegister,
+  handleUpdateProfile,
 } from './auth.ts'
 import { ensureSchema } from './db.ts'
 import { handleGetSync, handlePutSync } from './sync.ts'
@@ -53,6 +54,11 @@ async function routeApi(
 
     case '/api/auth/me':
       return method === 'GET' ? handleMe(request, env) : methodNotAllowed(['GET'])
+
+    case '/api/auth/profile':
+      return method === 'PATCH'
+        ? handleUpdateProfile(request, env)
+        : methodNotAllowed(['PATCH'])
 
     case '/api/auth/change-password':
       return method === 'POST'

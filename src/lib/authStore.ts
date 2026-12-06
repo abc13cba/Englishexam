@@ -40,6 +40,7 @@ export interface AuthStore {
   bootstrap(): Promise<AuthState>
   login(req: LoginRequest): Promise<AuthUser>
   register(req: RegisterRequest): Promise<RegisterResponse>
+  updateDisplayName(displayName: string): Promise<boolean>
   logout(): Promise<void>
   enterGuestMode(): void
   handleUnauthorized(): void
@@ -99,6 +100,7 @@ export function createAuthStore(deps: AuthStoreDeps = {}): AuthStore {
   const listeners = new Set<() => void>()
 
   let generation = 0
+  let profileUpdateGeneration: number | null = null
 
   let state: AuthState = {
     mode: 'loading',
@@ -250,6 +252,28 @@ export function createAuthStore(deps: AuthStoreDeps = {}): AuthStore {
           setState({ lastError: msg })
         }
         throw err
+      }
+    },
+
+    async updateDisplayName(displayName) {
+      const user = state.user
+      if (state.mode !== 'authenticated' || !user) {
+        throw new Error('로그인 후 닉네임을 변경할 수 있어요.')
+      }
+      const myGen = generation
+      if (profileUpdateGeneration === myGen) {
+        throw new Error('닉네임을 저장 중이에요. 잠시 후 다시 시도해 주세요.')
+      }
+
+      profileUpdateGeneration = myGen
+      try {
+        const { user: updated } = await api.updateDisplayName(displayName, user.id)
+        if (myGen !== generation || updated.id !== user.id) return false
+        writeCachedUserHint(updated, storage)
+        setState({ user: updated, isOffline: false })
+        return true
+      } finally {
+        if (profileUpdateGeneration === myGen) profileUpdateGeneration = null
       }
     },
 

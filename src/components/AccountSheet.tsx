@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { BookOpen, Copy, KeyRound, LogOut, RefreshCw, X } from 'lucide-react'
 import { ApiClientError, apiClient, type AdminUserSummary } from '../lib/apiClient'
-import type { AuthState } from '../lib/authStore'
+import { authStore, type AuthState } from '../lib/authStore'
 import type { SyncStatus, SyncStatusKind } from '../lib/syncEngine'
 import type { ToastKind } from './Toast'
 import { ScreenHelp } from './ScreenHelp'
@@ -92,6 +92,9 @@ export function AccountSheet({
   const [tab, setTab] = useState<SheetTab>('account')
   const [syncingManual, setSyncingManual] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
+  const [nicknameDraft, setNicknameDraft] = useState<string | null>(null)
+  const [nicknameError, setNicknameError] = useState<string | null>(null)
+  const [savingNickname, setSavingNickname] = useState(false)
 
   // Change password state
   const [pwOpen, setPwOpen] = useState(false)
@@ -159,6 +162,30 @@ export function AccountSheet({
       onNotify('success', '초대코드를 복사했습니다.')
     } else {
       onNotify('warn', `복사에 실패했습니다. 직접 복사해 주세요: ${code}`)
+    }
+  }
+
+  const handleNicknameSubmit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (savingNickname || nicknameDraft === null || !auth.user) return
+    const nickname = nicknameDraft.trim().normalize('NFC')
+    if (!nickname || nickname.length > 40) {
+      setNicknameError('닉네임을 1~40자로 입력해 주세요.')
+      return
+    }
+    if (nickname === auth.user.displayName) return
+
+    setNicknameError(null)
+    setSavingNickname(true)
+    try {
+      if (await authStore.updateDisplayName(nickname)) {
+        setNicknameDraft(null)
+        onNotify('success', '닉네임을 저장했어요.')
+      }
+    } catch (err) {
+      setNicknameError(extractErrorMessage(err, '닉네임을 저장하지 못했습니다.'))
+    } finally {
+      setSavingNickname(false)
     }
   }
 
@@ -382,7 +409,52 @@ export function AccountSheet({
                   </div>
                   <span className="account-handle">@{auth.user?.username}</span>
                 </div>
+                <button
+                  type="button"
+                  className="mitem-btn"
+                  aria-expanded={nicknameDraft !== null}
+                  aria-controls="nickname-form"
+                  disabled={savingNickname}
+                  onClick={() => {
+                    setNicknameError(null)
+                    setNicknameDraft(nicknameDraft === null ? (auth.user?.displayName ?? '') : null)
+                  }}
+                >
+                  {nicknameDraft === null ? '닉네임 변경' : '닉네임 변경 취소'}
+                </button>
               </div>
+              {nicknameDraft !== null && (
+                <form id="nickname-form" className="auth-form account-edit-form" onSubmit={handleNicknameSubmit} noValidate>
+                  <div className="auth-field">
+                    <label className="label" htmlFor="account-nickname">닉네임</label>
+                    <input
+                      id="account-nickname"
+                      name="nickname"
+                      type="text"
+                      className="sel-input auth-input"
+                      aria-describedby="nickname-help"
+                      autoComplete="nickname"
+                      autoFocus
+                      maxLength={40}
+                      value={nicknameDraft}
+                      onChange={(event) => {
+                        setNicknameDraft(event.target.value)
+                        setNicknameError(null)
+                      }}
+                      disabled={savingNickname}
+                    />
+                    <p id="nickname-help" className="grade-note">계정과 그룹 멤버 목록에 표시되는 이름이에요.</p>
+                  </div>
+                  {nicknameError && <div className="auth-err" role="alert">{nicknameError}</div>}
+                  <button
+                    type="submit"
+                    className="mitem-btn primary nickname-save"
+                    disabled={savingNickname || nicknameDraft.trim().normalize('NFC') === auth.user?.displayName}
+                  >
+                    {savingNickname ? '저장 중...' : '닉네임 저장'}
+                  </button>
+                </form>
+              )}
             </div>
 
             {auth.bootstrapInviteCode && (
@@ -470,7 +542,7 @@ export function AccountSheet({
               </div>
 
               {pwOpen && (
-                <form className="auth-form pw-form" onSubmit={handleChangePassword} noValidate>
+                <form className="auth-form account-edit-form" onSubmit={handleChangePassword} noValidate>
                   <div className="auth-field">
                     <label className="label" htmlFor="pw-current">
                       현재 비밀번호

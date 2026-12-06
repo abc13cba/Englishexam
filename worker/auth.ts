@@ -117,26 +117,17 @@ function normalizeUsername(raw: unknown): string {
   return normalized
 }
 
-function normalizeDisplayName(rawDisplayName: unknown, rawUsername: string): string {
-  if (rawDisplayName === undefined || rawDisplayName === null) {
-    return rawUsername.trim().normalize('NFC')
-  }
+function normalizeDisplayName(rawDisplayName: unknown, fallback?: string): string {
   if (typeof rawDisplayName !== 'string') {
-    throw new ApiError(
-      400,
-      'INVALID_DISPLAY_NAME',
-      '표시 이름은 1~40자 문자열이어야 합니다.',
-    )
+    throw new ApiError(400, 'INVALID_DISPLAY_NAME', '닉네임은 1~40자로 입력해 주세요.')
   }
   const trimmed = rawDisplayName.trim().normalize('NFC')
-  if (trimmed.length === 0) {
-    return rawUsername.trim().normalize('NFC')
-  }
-  if (trimmed.length > 40 || CONTROL_CHARS_RE.test(trimmed)) {
+  if (!trimmed && fallback !== undefined) return fallback.trim().normalize('NFC')
+  if (!trimmed || trimmed.length > 40 || CONTROL_CHARS_RE.test(trimmed)) {
     throw new ApiError(
       400,
       'INVALID_DISPLAY_NAME',
-      '표시 이름은 제어 문자를 제외한 1~40자여야 합니다.',
+      '닉네임은 제어 문자를 제외한 1~40자로 입력해 주세요.',
     )
   }
   return trimmed
@@ -373,7 +364,7 @@ export async function handleRegister(request: Request, env: Env): Promise<Respon
   }>(request)
 
   const username = normalizeUsername(body.username)
-  const displayName = normalizeDisplayName(body.displayName, String(body.username))
+  const displayName = normalizeDisplayName(body.displayName ?? '', String(body.username))
   const password = validatePassword(body.password)
 
   const countRow = await env.DB.prepare('SELECT COUNT(*) AS cnt FROM users').first<{
@@ -624,6 +615,27 @@ export async function handleLogout(request: Request, env: Env): Promise<Response
 export async function handleMe(request: Request, env: Env): Promise<Response> {
   const { user } = await authenticateRequest(request, env)
   return jsonResponse({ user })
+}
+
+export async function handleUpdateProfile(request: Request, env: Env): Promise<Response> {
+  const { user } = await authenticateRequest(request, env)
+  const body = await parseJsonBody<{ displayName?: unknown; expectedUserId?: unknown }>(request)
+  if (body.expectedUserId !== user.id) {
+    throw new ApiError(409, 'ACCOUNT_CHANGED', '로그인한 계정이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.')
+  }
+  const displayName = normalizeDisplayName(body.displayName)
+  const updated = await env.DB.prepare(
+    `UPDATE users SET display_name = ?, updated_at = ?
+     WHERE id = ? AND disabled = 0
+     RETURNING id, username, display_name, role, created_at`,
+  )
+    .bind(displayName, new Date().toISOString(), user.id)
+    .first<Pick<UserRow, 'id' | 'username' | 'display_name' | 'role' | 'created_at'>>()
+
+  if (!updated) {
+    throw new ApiError(403, 'ACCOUNT_DISABLED', '계정을 사용할 수 없습니다.')
+  }
+  return jsonResponse({ user: toAuthUser(updated) })
 }
 
 export async function handleChangePassword(

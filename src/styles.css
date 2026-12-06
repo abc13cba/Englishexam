@@ -2718,6 +2718,11 @@ h2 {
   color: var(--ink);
 }
 
+.account-name,
+.account-sheet .modal-head h3 {
+  overflow-wrap: anywhere;
+}
+
 .account-handle {
   font-size: 13px;
   color: var(--muted);
@@ -2843,10 +2848,14 @@ h2 {
   min-width: 0;
 }
 
-.pw-form {
+.account-edit-form {
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--hair);
+}
+
+.nickname-save {
+  justify-self: start;
 }
 
 .admin-user-item {
