@@ -709,6 +709,16 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
             'id': 'reader', 'username': 'reader', 'displayName': 'Reader',
             'role': 'member', 'createdAt': '2026-12-07T00:00:00.000Z',
         }}))
+        epoch = '1970-01-01T00:00:00.000Z'
+        page.route('**/api/sync', lambda route: route.fulfill(json=(
+            {'merged': route.request.post_data_json, 'syncedAt': epoch} if route.request.method == 'PUT' else {
+                'updatedAt': epoch,
+                'userState': {'userGrade': 4, 'tutorialSeenVersion': 0, 'uiPrefs': {},
+                              'customFocus': {}, 'trash': {}, 'dailyNew': {}, 'dailyActivity': {},
+                              'seenTitleIds': []},
+                'fsrsStates': [],
+            }
+        )))
         calls = []
         enabled = True
 
