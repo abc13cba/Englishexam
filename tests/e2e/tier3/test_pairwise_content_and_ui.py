@@ -519,7 +519,7 @@ console.log('__READON_E2E_JSON__:' + JSON.stringify({ count: levelTestBank.lengt
         action_btns = dlg.get_by_role("button", name=re.compile(r"다음|이전|건너뛰기|시작하기|완료|닫기"))
         assert_min_tap_targets(page, action_btns, min_px=44.0, label="T3-11 Tutorial buttons 360px")
 
-        for lesson in range(1, 8):
+        for lesson in range(1, 9):
             assert_no_horizontal_overflow(page, label=f"T3-11 Tutorial 360px Lesson {lesson}")
             next_btn = dlg.get_by_role("button", name=re.compile(r"다음")).first
             nbox = next_btn.bounding_box()

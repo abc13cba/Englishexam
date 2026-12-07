@@ -61,7 +61,7 @@ def _wait_for_tutorial_dialog(page: Page, timeout_ms: int = 5000) -> Locator:
         for i in range(any_dialogs.count()):
             cand = any_dialogs.nth(i)
             try:
-                if cand.is_visible() and re.search(r"튜토리얼|사용법|1\s*/\s*4|가이드", cand.inner_text(timeout=300)):
+                if cand.is_visible() and re.search(r"튜토리얼|사용법|1\s*/\s*5|가이드", cand.inner_text(timeout=300)):
                     return cand
             except Exception:
                 continue
@@ -112,20 +112,20 @@ class TestTier1F09Tutorial(E2ETestCase):
         txt = dlg.inner_text()
         self.assertRegex(
             txt,
-            r"1\s*/\s*4",
+            r"1\s*/\s*5",
             f"First visit must open the introduction. Dialog text: {txt[:300]!r}",
         )
 
     def test_t1_f09_02_tutorial_forward_and_backward_navigation(self) -> None:
-        """T1-F09-02: Next and previous visit lessons in order within the four chapters."""
+        """T1-F09-02: Next and previous visit lessons in order within the five chapters."""
         page = self.new_page(viewport=VIEWPORT_MOBILE_390)
         enter_app_as_guest(page, self.base_url, dismiss_tutorial=False)
 
         dlg = _wait_for_tutorial_dialog(page, timeout_ms=5000)
-        self.assertRegex(dlg.inner_text(), r"1\s*/\s*4")
+        self.assertRegex(dlg.inner_text(), r"1\s*/\s*5")
 
         toc = dlg.get_by_role("tablist", name="튜토리얼 목차")
-        self.assertEqual(toc.get_by_role("tab").all_inner_texts(), ["소개", "홈", "지문", "유형연습"])
+        self.assertEqual(toc.get_by_role("tab").all_inner_texts(), ["소개", "홈", "지문", "유형연습", "기말 전략"])
         next_btn = dlg.get_by_role("button", name="다음", exact=True)
         for chapter, lesson in (
             ("홈", None),
@@ -135,6 +135,7 @@ class TestTier1F09Tutorial(E2ETestCase):
             ("유형연습", "무작위 배열"),
             ("유형연습", "제목·주장"),
             ("유형연습", "어휘 변형"),
+            ("기말 전략", None),
         ):
             next_btn.click()
             self.assertEqual(toc.get_by_role("tab", name=chapter, exact=True).get_attribute("aria-selected"), "true")
@@ -144,7 +145,7 @@ class TestTier1F09Tutorial(E2ETestCase):
 
         prev_btn = dlg.get_by_role("button", name="이전", exact=True)
         subtopics = dlg.get_by_role("group", name="유형연습 세부 목차")
-        for lesson in ("제목·주장", "무작위 배열"):
+        for lesson in ("어휘 변형", "제목·주장", "무작위 배열"):
             prev_btn.click()
             self.assertEqual(subtopics.get_by_role("button", name=lesson, exact=True).get_attribute("aria-current"), "true")
         prev_btn.click()
@@ -156,9 +157,8 @@ class TestTier1F09Tutorial(E2ETestCase):
         enter_app_as_guest(page, self.base_url, dismiss_tutorial=False)
 
         dlg = _wait_for_tutorial_dialog(page, timeout_ms=5000)
-        dlg.get_by_role("tab", name="유형연습", exact=True).click()
-        dlg.get_by_role("group", name="유형연습 세부 목차").get_by_role("button", name="어휘 변형").click()
-        self.assertRegex(dlg.inner_text(), r"4\s*/\s*4")
+        dlg.get_by_role("tab", name="기말 전략", exact=True).click()
+        self.assertRegex(dlg.inner_text(), r"5\s*/\s*5")
 
         finish_btn = dlg.get_by_role("button", name=re.compile(r"시작하기|완료|마치기"))
         self.assertGreater(
@@ -207,7 +207,7 @@ class TestTier1F09Tutorial(E2ETestCase):
         dlg = _wait_for_tutorial_dialog(page, timeout_ms=4000)
         self.assertRegex(
             dlg.inner_text(),
-            r"1\s*/\s*4",
+            r"1\s*/\s*5",
             f"Replaying from the header must open the introduction. Got: {dlg.inner_text()[:250]!r}",
         )
 
@@ -221,9 +221,9 @@ class TestTier1F09Tutorial(E2ETestCase):
         self.assertEqual(page.locator("main").get_by_role("button", name="사용법 보기").count(), 0)
         help_button.click()
         dlg = _wait_for_tutorial_dialog(page, timeout_ms=4000)
-        lessons = ((1, 0), (2, 1), (3, 2), (3, 2), (3, 3), (4, 2), (4, 1), (4, 1))
+        lessons = ((1, 0), (2, 1), (3, 2), (3, 2), (3, 3), (4, 2), (4, 1), (4, 1), (5, 0))
         for index, (chapter, image_count) in enumerate(lessons, start=1):
-            self.assertIn(f"{chapter} / 4", dlg.inner_text())
+            self.assertIn(f"{chapter} / 5", dlg.inner_text())
             images = dlg.get_by_role("img")
             self.assertEqual(images.count(), image_count)
             for image in images.all():

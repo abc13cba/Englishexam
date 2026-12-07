@@ -233,7 +233,7 @@ class TestTier3PairwiseAuthSyncUX(E2ETestCase):
         replay_dlg = open_tutorial_from_header(page_b, timeout_ms=5000)
         self.assertRegex(
             replay_dlg.inner_text(),
-            r"1\s*/\s*4",
+            r"1\s*/\s*5",
             "Replaying the tutorial from the header on Device B must open the introduction.",
         )
 

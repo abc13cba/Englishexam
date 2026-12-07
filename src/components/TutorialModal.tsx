@@ -142,6 +142,10 @@ const lessons: Record<GuideLesson, Lesson> = {
     ] }],
     detail: '채점 뒤 놓친 표현과 잘못 고른 표현을 원문 뜻과 비교하세요. 같은 지문 새 변형을 누르면 바뀐 표현으로 다시 연습할 수 있어요. 전체에서 틀린 지문은 더 일찍 복습에 돌아와요.',
   },
+  strategy: {
+    tab: '기말 전략', title: '이번 기말 전략 확인하기',
+    lead: '고2 기출을 바탕으로 지문 읽기와 유형연습이 어떤 문제에 연결되는지, 각각 한 시험에서 평균 몇 문항이었는지 확인할 수 있어요.',
+  },
 }
 
 function TutorialFigure({ visual, start }: { visual: Visual; start: number }) {
@@ -285,7 +289,7 @@ export default function TutorialModal({
               </dl>
             </details>
           )}
-          {lastPage && (
+          {topic === 'strategy' && (
             <div className="guide-strategy">
               <p>상단의 종 아이콘에서도 이번 기말 전략을 열 수 있어요.</p>
               <button type="button" className="cta" onClick={onOpenStrategy}>

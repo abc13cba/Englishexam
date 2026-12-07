@@ -284,7 +284,7 @@ def assert_tutorial_not_open(page: Page, wait_ms: int = 1200) -> None:
             continue
         name = cand.get_attribute("aria-label") or ""
         txt = cand.inner_text()
-        if RE_TUTORIAL_DIALOG.search(name) or re.search(r"튜토리얼|사용법|1\s*/\s*4", txt):
+        if RE_TUTORIAL_DIALOG.search(name) or re.search(r"튜토리얼|사용법|1\s*/\s*5", txt):
             raise AssertionError(
                 f"TutorialModal unexpectedly auto-opened when it should already be marked seen: {txt[:200]!r}"
             )
@@ -294,16 +294,16 @@ def complete_tutorial(page: Page, dialog: Locator | None = None) -> None:
     """Read the lessons in order and click the completion CTA."""
     dlg = dialog or wait_for_tutorial_dialog(page)
     step1_txt = dlg.inner_text()
-    if not re.search(r"1\s*/\s*4", step1_txt):
+    if not re.search(r"1\s*/\s*5", step1_txt):
         raise AssertionError(f"Expected tutorial to start at the introduction, got: {step1_txt[:200]!r}")
 
     next_btn = dlg.get_by_role("button", name="다음", exact=True)
-    for expected_chapter in (2, 3, 3, 3, 4, 4, 4):
+    for expected_chapter in (2, 3, 3, 3, 4, 4, 4, 5):
         next_btn.click()
         cur_txt = dlg.inner_text()
-        if not re.search(rf"{expected_chapter}\s*/\s*4", cur_txt):
+        if not re.search(rf"{expected_chapter}\s*/\s*5", cur_txt):
             raise AssertionError(
-                f"Expected chapter '{expected_chapter} / 4' after clicking Next, got: {cur_txt[:200]!r}"
+                f"Expected chapter '{expected_chapter} / 5' after clicking Next, got: {cur_txt[:200]!r}"
             )
 
     dlg.get_by_role("button", name="시작하기", exact=True).click()
