@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import {
+  useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore,
+  type KeyboardEvent, type PointerEvent,
+} from 'react'
 import { ArrowDownRight, ArrowUp, X } from 'lucide-react'
 import PassageSparkle from './PassageSparkle'
 import { apiClient, ApiClientError } from '../lib/apiClient'
@@ -12,6 +15,27 @@ import {
 
 const summaryQuestion = '이 지문을 세 줄로 요약해 줘.'
 const takeawayQuestion = '이 지문의 핵심 주장은 뭐야?'
+const sheetQuery = '(max-width: 640px)'
+const sheetStops = [0.38, 0.62, 1]
+const sheetLabels = ['낮게 보기', '중간 보기', '크게 보기']
+const middleStop = 1
+
+function isMobileSheet() {
+  return window.matchMedia(sheetQuery).matches
+}
+
+function subscribeToSheetSize(onChange: () => void) {
+  const query = window.matchMedia(sheetQuery)
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
+}
+
+function sheetHeights(viewportHeight: number) {
+  const max = Math.max(0, viewportHeight - 12)
+  return sheetStops.map((stop) => Math.min(max, Math.max(176, Math.round(viewportHeight * stop))))
+}
+
+type SheetDrag = { pointerId: number; y: number; height: number; moved: boolean }
 type Turn = {
   id: number
   text: string
@@ -36,6 +60,10 @@ export default function PassageAssistant({
   const transcript = useRef<HTMLDivElement>(null)
   const request = useRef<AbortController | null>(null)
   const nextTurn = useRef(0)
+  const drag = useRef<SheetDrag | null>(null)
+  const ignoreHandleClick = useRef(false)
+  const mobile = useSyncExternalStore(subscribeToSheetSize, isMobileSheet)
+  const [sheetStop, setSheetStop] = useState(middleStop)
   const [draft, setDraft] = useState('')
   const [selectedSentence, setSelectedSentence] = useState<number>()
   const [turns, setTurns] = useState<Turn[]>([])
@@ -43,12 +71,16 @@ export default function PassageAssistant({
   const [pendingTurn, setPendingTurn] = useState<number>()
   const working = pendingTurn !== undefined
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current
     if (!element) return
-    if (open && !element.open) element.showModal()
-    if (!open && element.open) element.close()
-  }, [open])
+    if (element.open && (!open || element.matches(':modal') === mobile)) element.close()
+    if (open && !element.open) {
+      if (mobile) element.show()
+      else element.showModal()
+    }
+    if (!open) setSheetStop(middleStop)
+  }, [open, mobile])
 
   useEffect(() => {
     if (!open) return
@@ -71,31 +103,98 @@ export default function PassageAssistant({
 
   useEffect(() => () => request.current?.abort(), [])
 
-  useEffect(() => {
-    if (!open) return
-    const viewport = window.visualViewport
+  useLayoutEffect(() => {
     const element = dialog.current
-    if (!viewport || !element) return
+    if (!open || !mobile || !element) return
+    const viewport = window.visualViewport
+    const app = element.closest<HTMLElement>('.app')
 
     function fitViewport() {
-      if (!viewport || !element) return
-      element.style.setProperty('--assistant-height', `${viewport.height}px`)
-      element.style.setProperty('--assistant-bottom', `${Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)}px`)
+      const viewHeight = viewport?.height ?? window.innerHeight
+      const bottom = Math.max(0, window.innerHeight - viewHeight - (viewport?.offsetTop ?? 0))
+      const height = sheetHeights(viewHeight)[sheetStop]
+      const list = transcript.current
+      const atEnd = list && list.scrollHeight - list.clientHeight - list.scrollTop <= 24
+      element?.style.setProperty('--assistant-height', `${height}px`)
+      element?.style.setProperty('--assistant-bottom', `${bottom}px`)
+      app?.style.setProperty('--reader-assistant-space', `${height + bottom}px`)
+      if (atEnd) list.scrollTop = list.scrollHeight
     }
 
     fitViewport()
-    viewport.addEventListener('resize', fitViewport)
-    viewport.addEventListener('scroll', fitViewport)
+    window.addEventListener('resize', fitViewport)
+    viewport?.addEventListener('resize', fitViewport)
+    viewport?.addEventListener('scroll', fitViewport)
     return () => {
-      viewport.removeEventListener('resize', fitViewport)
-      viewport.removeEventListener('scroll', fitViewport)
+      window.removeEventListener('resize', fitViewport)
+      viewport?.removeEventListener('resize', fitViewport)
+      viewport?.removeEventListener('scroll', fitViewport)
+      app?.style.removeProperty('--reader-assistant-space')
     }
-  }, [open])
+  }, [open, mobile, sheetStop])
+
+  useLayoutEffect(() => {
+    const element = dialog.current
+    if (!open || !mobile || !element) return
+    const reader = element.closest('.app')?.querySelector('.main-passage .sheet')
+    const readerTop = reader?.getBoundingClientRect().top
+    const panelTop = element.getBoundingClientRect().top
+    if (readerTop !== undefined && readerTop > panelTop - 100) {
+      window.scrollBy({ top: Math.max(0, readerTop - 72), behavior: 'instant' })
+    }
+  }, [open, mobile])
 
   useEffect(() => {
     const list = transcript.current
     if (open && list) list.scrollTop = list.scrollHeight
   }, [open, availability, turns])
+
+  function startSheetDrag(event: PointerEvent<HTMLButtonElement>) {
+    const element = dialog.current
+    if (!element || !event.isPrimary || event.button !== 0) return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    ignoreHandleClick.current = false
+    drag.current = {
+      pointerId: event.pointerId, y: event.clientY, height: element.getBoundingClientRect().height, moved: false,
+    }
+  }
+
+  function moveSheet(event: PointerEvent<HTMLButtonElement>) {
+    const active = drag.current
+    if (!active || active.pointerId !== event.pointerId) return
+    const delta = active.y - event.clientY
+    if (!active.moved && Math.abs(delta) < 6) return
+    active.moved = true
+    const stops = sheetHeights(window.visualViewport?.height ?? window.innerHeight)
+    const height = Math.min(stops[stops.length - 1], Math.max(stops[0], active.height + delta))
+    dialog.current?.style.setProperty('--assistant-drag-height', `${height}px`)
+  }
+
+  function finishSheetDrag(event: PointerEvent<HTMLButtonElement>, commit: boolean) {
+    const active = drag.current
+    if (!active || active.pointerId !== event.pointerId) return
+    drag.current = null
+    dialog.current?.style.removeProperty('--assistant-drag-height')
+    ignoreHandleClick.current = active.moved
+    if (!commit || !active.moved) return
+
+    const height = active.height + active.y - event.clientY
+    const stops = sheetHeights(window.visualViewport?.height ?? window.innerHeight)
+    const nearest = stops.reduce((closest, stop, index) =>
+      Math.abs(height - stop) < Math.abs(height - stops[closest]) ? index : closest, sheetStop)
+    setSheetStop(nearest)
+  }
+
+  function resizeWithKeys(event: KeyboardEvent<HTMLButtonElement>) {
+    const last = sheetStops.length - 1
+    const next = event.key === 'ArrowUp' ? Math.min(last, sheetStop + 1)
+      : event.key === 'ArrowDown' ? Math.max(0, sheetStop - 1)
+        : event.key === 'Home' ? 0 : event.key === 'End' ? last : undefined
+    if (next === undefined) return
+    event.preventDefault()
+    setSheetStop(next)
+  }
 
   async function ask(turn: Turn) {
     if (request.current || !authenticated || availability !== 'ready') return
@@ -150,12 +249,36 @@ export default function PassageAssistant({
       ref={dialog}
       className="passage-assistant"
       aria-labelledby="passage-assistant-title"
+      onKeyDown={(event) => {
+        if (mobile && event.key === 'Escape') {
+          event.preventDefault()
+          onClose()
+        }
+      }}
       onCancel={(event) => {
         event.preventDefault()
         onClose()
       }}
     >
       <header className="passage-assistant-head">
+        {mobile && (
+          <button
+            type="button"
+            className="passage-assistant-handle"
+            aria-label={`AI 질문 창 높이, ${sheetLabels[sheetStop]}`}
+            title="위아래로 끌거나 눌러서 높이 조절"
+            onPointerDown={startSheetDrag}
+            onPointerMove={moveSheet}
+            onPointerUp={(event) => finishSheetDrag(event, true)}
+            onPointerCancel={(event) => finishSheetDrag(event, false)}
+            onLostPointerCapture={(event) => finishSheetDrag(event, false)}
+            onKeyDown={resizeWithKeys}
+            onClick={(event) => {
+              if (event.detail && ignoreHandleClick.current) return
+              setSheetStop((previous) => (previous + 1) % sheetStops.length)
+            }}
+          />
+        )}
         <h2 id="passage-assistant-title">
           <span className="passage-ai-icon"><PassageSparkle size={17} /></span>
           AI 질문

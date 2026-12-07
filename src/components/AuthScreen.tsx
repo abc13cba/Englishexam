@@ -163,10 +163,7 @@ export function AuthScreen({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-head">
-          <div>
-            <span className="label">read:on 클라우드 동기화</span>
-            <h3>{tab === 'login' ? '계정 로그인' : isFirstAdminSetup ? '초기 관리자 가입' : '회원가입'}</h3>
-          </div>
+          <h3>{isFirstAdminSetup && tab === 'register' ? '초기 관리자 가입' : 'read:on 계정'}</h3>
           {onClose && (
             <button type="button" className="sel-close" aria-label="닫기" onClick={onClose}>
               <X size={18} strokeWidth={1.75} aria-hidden="true" />

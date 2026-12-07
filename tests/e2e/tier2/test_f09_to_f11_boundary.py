@@ -743,6 +743,11 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
         composer = dialog.get_by_label('AI에 질문하기')
         dialog.get_by_role('button', name='세 줄 요약', exact=True).wait_for()
         self.assertNotIn('OpenAI', dialog.inner_text())
+        grip = dialog.get_by_role('button', name=re.compile(r'^AI 질문 창 높이'))
+        screen_height = VIEWPORT_MOBILE_360['height']
+        self.assertAlmostEqual(dialog.bounding_box()['height'], screen_height * 0.62, delta=2)
+        self.assertFalse(dialog.evaluate("element => element.matches(':modal')"))
+
         composer.fill('무엇을 준비하고 있어?')
         dialog.get_by_role('button', name='질문 보내기', exact=True).tap()
         evidence = dialog.get_by_role('button', name=re.compile(r'^2번 문장'))
@@ -750,6 +755,7 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
         self.assertEqual(calls, [{
             'passageId': 'mock-2026-09-18', 'action': 'question', 'question': '무엇을 준비하고 있어?',
         }])
+
         evidence.tap()
         dialog.wait_for(state='hidden')
         page.wait_for_function("document.activeElement.closest('[data-sidx]')?.dataset.sidx === '1'")
@@ -776,6 +782,54 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
         opener.tap()
         dialog.get_by_text('AI 질문을 준비하고 있어요.', exact=True).wait_for()
         self.assertEqual(len(calls), 2)
+
+        dialog.get_by_role('button', name='AI 질문 닫기', exact=True).tap()
+        enabled = True
+        opener.tap()
+        composer.wait_for()
+        touch = page.context.new_cdp_session(page)
+
+        def swipe(x, start, end):
+            touch.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': start}]})
+            for step in range(1, 9):
+                y = start + (end - start) * step / 8
+                touch.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': x, 'y': y}]})
+            touch.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+
+        def resize_sheet(destination_top):
+            bounds = grip.bounding_box()
+            swipe(bounds['x'] + bounds['width'] / 2, bounds['y'] + 10, destination_top + 10)
+
+        composer.fill('그 다음에는 어떤 일이 있었어?')
+        resize_sheet(42)
+        page.wait_for_function("document.querySelector('.passage-assistant').getBoundingClientRect().top < 20")
+        resize_sheet(screen_height * 0.41)
+        page.wait_for_function("""document.querySelector('.passage-assistant-handle')
+            .getAttribute('aria-label').endsWith('중간 보기')""")
+        self.assertAlmostEqual(dialog.bounding_box()['height'], screen_height * 0.62, delta=2)
+        resize_sheet(screen_height * 0.59)
+        page.wait_for_function("""document.querySelector('.passage-assistant-handle')
+            .getAttribute('aria-label').endsWith('낮게 보기')""")
+        grip.press('ArrowUp')
+        self.assertAlmostEqual(dialog.bounding_box()['height'], screen_height * 0.62, delta=2)
+
+        page.evaluate("""window.scrollTo(0, 0)
+            window.addEventListener('scrollend', () => { window.readerSwipeEnded = true }, { once: true })""")
+        swipe(125, 235, 90)
+        page.wait_for_function('window.scrollY > 20 && window.readerSwipeEnded')
+        self.assertTrue(dialog.is_visible())
+        page.set_viewport_size({'width': 360, 'height': 420})
+        page.wait_for_function("document.querySelector('.passage-assistant').getBoundingClientRect().bottom <= 421")
+        self.assertLessEqual(composer.bounding_box()['y'] + composer.bounding_box()['height'], 420)
+        page.set_viewport_size(VIEWPORT_MOBILE_360)
+        self.assertEqual(composer.input_value(), '그 다음에는 어떤 일이 있었어?')
+        page.wait_for_function("document.querySelector('.passage-assistant').getBoundingClientRect().bottom >= 739")
+        touch.detach()
+        composer.press('Enter')
+        page.wait_for_function("document.querySelectorAll('.passage-assistant-answer').length === 3")
+        dialog.get_by_role('region', name='AI 답변', exact=True).last.get_by_role('button', name=re.compile(r'^2번 문장')).wait_for()
+        self.assertEqual(calls[-1]['question'], '그 다음에는 어떤 일이 있었어?')
+        assert_no_horizontal_overflow(page)
 
     def test_t2_f10_unlisted_selection_uses_bilingual_context(self) -> None:
         page = self.new_page(viewport=VIEWPORT_MOBILE_360, is_mobile=True, has_touch=True)

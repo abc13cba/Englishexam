@@ -661,6 +661,12 @@ export default function App() {
 
   const [activity, setActivity] = useState<Record<string, number>>(() => readDailyActivity(ownerId))
   const [assistantPrompt, setAssistantPrompt] = useState<{ passageId: string; selection?: { sentence: number; phrase: string } } | null>(null)
+
+  useEffect(() => {
+    if (assistantPrompt && (page !== 'passage' || recallMode || assistantPrompt.passageId !== currentPassage.id)) {
+      setAssistantPrompt(null)
+    }
+  }, [page, recallMode, currentPassage.id, assistantPrompt])
   const [pendingSelection, setPendingSelection] = useState<PendingSelection | null>(null)
   const meaningSuggestion = pendingSelection
     ? suggestMeanings(currentPassage, pendingSelection.sentenceIndex, pendingSelection.phrase, pendingSelection.start)
@@ -1834,13 +1840,13 @@ export default function App() {
             <section className="home-head" aria-labelledby="home-review-heading">
               <div>
                 <h1 id="home-review-heading">
-                  {reviewMode === 'cram' ? '시험 직전 복습' : <>오늘 공부할 표현 <em className="num">{stats.totalDue}</em>개</>}
+                  {reviewMode === 'cram' ? '시험 직전 복습' : <>오늘 공부할 표현 <span className="num">{stats.totalDue}</span>개</>}
                 </h1>
                 {reviewMode === 'cram' ? (
-                  <p className="sub">{sweeping ? `${source} 전체 · 범위 훑기` : `${lastOpenedPassage.source} ${passageNo(lastOpenedPassage)}부터 반복해요.`}</p>
+                  <p className="sub">{sweeping ? `${source} 전체를 한 바퀴 돌아요.` : `${lastOpenedPassage.source} ${passageNo(lastOpenedPassage)}부터 복습해요.`}</p>
                 ) : reviewTarget ? (
                   <p className="sub">
-                    {reviewTarget.isNew ? '새 표현' : '복습 차례'} · {reviewTarget.passage.source} {passageNo(reviewTarget.passage)} {reviewTarget.style === 'meaning' ? '해석' : '빈칸'}부터
+                    {reviewTarget.isNew ? '새 표현은 ' : ''}{reviewTarget.passage.source} {passageNo(reviewTarget.passage)} {reviewTarget.style === 'meaning' ? '해석' : '빈칸'}부터 {reviewTarget.isNew ? '시작해요.' : '복습해요.'}
                   </p>
                 ) : <p className="sub">오늘 분량을 마쳤어요. 지문을 골라 더 연습할 수 있어요.</p>}
               </div>
@@ -1910,24 +1916,26 @@ export default function App() {
                 <span className="label">
                   {lastOpenedPassage.source} {passageNo(lastOpenedPassage)}
                 </span>
-                <h2>{lastOpenedPassage.title}</h2>
-                <span className="t-read-topic">{lastOpenedPassage.topic}</span>
-                <span className="grow" />
-                <div className="bar">
+                <div className="read-heading">
+                  <h2 lang="en">{lastOpenedPassage.title}</h2>
+                  <p className="t-read-topic">{lastOpenedPassage.topic}</p>
+                </div>
+                <div className="bar" aria-hidden="true">
                   <b style={{ width: `${lastPercent}%` }} />
                 </div>
                 <div className="read-foot">
                   <button className="cta" onClick={() => openPassageById(lastOpenedPassage)}>
                     이어 읽기 <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
                   </button>
-                  <span className="label num">
-                    해석 {lastStat.meaningMastered}/{lastStat.meaningTotal} · 빈칸 {lastStat.clozeMastered}/{lastStat.clozeTotal}
+                  <span className="read-counts label num">
+                    <span>해석 {lastStat.meaningMastered}/{lastStat.meaningTotal}</span>
+                    <span>빈칸 {lastStat.clozeMastered}/{lastStat.clozeTotal}</span>
                   </span>
                 </div>
               </section>
 
               <section className="tile t-prac">
-                <span className="label">유형연습</span>
+                <h2 className="home-section-title">유형연습</h2>
                 <div>
                   <button className="row" onClick={() => startPractice('arr')}>
                     <span>무작위 배열</span>
@@ -1948,24 +1956,23 @@ export default function App() {
               </section>
 
               <section className="tile t-streak">
-                <span className="label">최근 4주</span>
-                <div className="streak-num">
-                  <span className="big num">{stats.streak}</span>
-                  <span className="sub">일 연속</span>
+                <div className="streak-head">
+                  <h2 className="home-section-title">학습 기록</h2>
+                  <p className="label num">{stats.streak}일 연속</p>
                 </div>
-                <span className="grow" />
-                <div className="heat" aria-label="최근 28일 학습 기록">
+                <div className="heat" aria-hidden="true">
                   {stats.days.map((level, idx) => (
                     <i key={idx} className={`l${level}`} />
                   ))}
                 </div>
+                <p className="label activity-caption">최근 28일간 {stats.days.filter(Boolean).length}일 공부했어요.</p>
               </section>
 
               <section className="tile t-scope">
                 <div className="scope-head">
-                  <span className="label">시험 범위</span>
+                  <h2 className="home-section-title">시험 범위</h2>
                   <span className="label num">
-                    {stats.donePassages} 완료 · {stats.inProgressPassages} 진행 중
+                    {stats.donePassages}개 완료, {stats.inProgressPassages}개 진행 중
                   </span>
                 </div>
                 <div className="scope-group">
@@ -2052,12 +2059,12 @@ export default function App() {
 
             <div className="phead">
               <div>
+                <h2 lang="en">{currentPassage.title}</h2>
+                <span className="sub">{currentPassage.topic}</span>
                 <span className="label">
-                  {currentPassage.source === '교과서' ? '영어Ⅱ 능률(오선영)' : '2026년 9월 고2'} ·{' '}
+                  {currentPassage.source === '교과서' ? '영어Ⅱ 능률(오선영)' : '2026년 9월 고2 모의고사'}{' '}
                   {passageNo(currentPassage)}
                 </span>
-                <h2>{currentPassage.title}</h2>
-                <span className="sub">{currentPassage.topic}</span>
               </div>
               <div className="phead-actions">
                 <button type="button" className="tool-pill" onClick={() => setModalTab('active')}>

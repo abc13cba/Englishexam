@@ -32,7 +32,7 @@ export const REVIEW_MODE_LABELS: Record<ReviewMode, string> = {
 }
 
 export const REVIEW_MODE_DESCRIPTIONS: Record<ReviewMode, string> = {
-  cram: '공부한 횟수는 기록하고 기존 복습 날짜는 유지해요.',
-  exam: '평가한 항목의 복습 간격을 더 짧게 잡아요. 다음 복습은 최대 14일 이내로 정해져요.',
-  steady: '기억이 잘 나는 표현과 지문은 더 긴 간격으로 복습해요.',
+  cram: '시험 직전 연습은 학습 횟수에만 기록해요.',
+  exam: '표현과 지문을 더 자주 다시 봐요. 다음 복습은 14일 안에 돌아와요.',
+  steady: '잘 기억한 표현과 지문은 더 긴 간격으로 복습해요.',
 }

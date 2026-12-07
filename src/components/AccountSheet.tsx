@@ -253,10 +253,7 @@ export function AccountSheet({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-head">
-          <div>
-            <span className="label">계정 · 클라우드 동기화</span>
-            <h3>{isAuthenticated ? auth.user?.displayName : '게스트 모드'}</h3>
-          </div>
+          <h3>{isAuthenticated ? '계정 설정' : '게스트 모드'}</h3>
           <button type="button" className="sel-close" aria-label="닫기" onClick={onClose}>
             <X size={18} strokeWidth={1.75} aria-hidden="true" />
           </button>
@@ -338,7 +335,7 @@ export function AccountSheet({
                 <div className="account-id-block">
                   <div className="account-name-row">
                     <strong className="account-name">{auth.user?.displayName}</strong>
-                    <span className="gbadge">{auth.user?.role === 'admin' ? '관리자' : '멤버'}</span>
+                    {isAdmin && <span className="gbadge">관리자</span>}
                   </div>
                   <span className="account-handle">@{auth.user?.username}</span>
                 </div>
