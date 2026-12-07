@@ -1751,10 +1751,10 @@ h2 {
 
 /* Source & passage header controls */
 .src-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  flex-wrap: wrap;
 }
 
 .src-tabs {
@@ -1763,9 +1763,52 @@ h2 {
 }
 
 .src-row .pick {
-  flex: 1;
   min-width: 0;
   padding: 4px 0;
+}
+
+.src-row .pick:last-child {
+  grid-column: 2 / -1;
+}
+
+.passage-ai-launch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 5px 12px 5px 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--hair));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--paper));
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.passage-ai-launch:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--hair));
+  background: color-mix(in srgb, var(--accent) 13%, var(--paper));
+}
+
+.passage-ai-icon {
+  display: inline-grid;
+  width: 29px;
+  height: 29px;
+  flex: none;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--accent-fill);
+  color: var(--on);
+}
+
+.passage-ai-selection {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
 }
 
 .prac-bar {
@@ -3446,11 +3489,23 @@ h2 {
   }
 
   .src-row {
-    gap: 4px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
   }
 
-  .src-row:not(.is-textbook) .pick {
-    flex: 1 0 100%;
+  .src-row .src-tabs {
+    justify-self: start;
+  }
+
+  .src-row .pick,
+  .src-row .pick:last-child {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .passage-ai-launch {
+    grid-column: 2;
+    grid-row: 1;
   }
 
   .pick {
@@ -3759,6 +3814,12 @@ h2 {
 .passage-assistant-head h2,
 .passage-assistant-head p {
   margin: 0;
+}
+
+.passage-assistant-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .passage-assistant-head p,

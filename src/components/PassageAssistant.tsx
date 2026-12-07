@@ -1,6 +1,6 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { X } from 'lucide-react'
+import { Sparkle, X } from 'lucide-react'
 import { apiClient, ApiClientError } from '../lib/apiClient'
 import {
   PASSAGE_ASSISTANT_QUESTION_LIMIT,
@@ -80,7 +80,10 @@ export default function PassageAssistant({
     >
       <header className="passage-assistant-head">
         <div>
-          <h2 id="passage-assistant-title">지문 질문</h2>
+          <h2 id="passage-assistant-title">
+            <span className="passage-ai-icon"><Sparkle size={17} strokeWidth={1.5} fill="currentColor" aria-hidden="true" /></span>
+            지문 질문
+          </h2>
           <p lang="en">{title}</p>
         </div>
         <button type="button" className="top-icon-btn" onClick={onClose} aria-label="지문 질문 닫기">

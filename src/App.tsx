@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronRight, HelpCircle, Moon, Square, Sun, Volume2, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronRight, HelpCircle, Moon, Sparkle, Square, Sun, Volume2, X } from 'lucide-react'
 import AccountSheet from './components/AccountSheet'
 import ArrangeSlots from './components/ArrangeSlots'
 import AuthScreen from './components/AuthScreen'
@@ -2014,7 +2014,7 @@ export default function App() {
 
         {page === 'passage' && (
           <>
-            <div className={`src-row${source === '교과서' ? ' is-textbook' : ''}`}>
+            <div className="src-row">
               <span className="tabs src-tabs" role="tablist" aria-label="출처 선택">
                 <button
                   role="tab"
@@ -2047,6 +2047,21 @@ export default function App() {
                   </button>
                 ))}
               </div>
+              {!recallMode && (
+                <button
+                  type="button"
+                  className="passage-ai-launch"
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    stopAudio()
+                    clearSelection()
+                    setAssistantPrompt({ passageId: currentPassage.id })
+                  }}
+                >
+                  <span className="passage-ai-icon"><Sparkle size={17} strokeWidth={1.5} fill="currentColor" aria-hidden="true" /></span>
+                  지문 질문
+                </button>
+              )}
             </div>
 
             <div className="phead">
@@ -2059,15 +2074,6 @@ export default function App() {
                 <span className="sub">{currentPassage.topic}</span>
               </div>
               <div className="phead-actions">
-                {!recallMode && (
-                  <button type="button" className="tool-pill" onClick={() => {
-                    stopAudio()
-                    clearSelection()
-                    setAssistantPrompt({ passageId: currentPassage.id })
-                  }}>
-                    지문 질문
-                  </button>
-                )}
                 <button type="button" className="tool-pill" onClick={() => setModalTab('active')}>
                   어휘 목록 <span className="num">{currentRecallCards.length}</span>
                   {currentTrashedCards.length > 0 && (
@@ -2855,7 +2861,7 @@ export default function App() {
               </div>
             )}
             {!recallMode && (
-              <button type="button" className="tool-pill" onClick={() => {
+              <button type="button" className="tool-pill passage-ai-selection" aria-haspopup="dialog" onClick={() => {
                 stopAudio()
                 setAssistantPrompt({
                   passageId: currentPassage.id,
@@ -2863,7 +2869,7 @@ export default function App() {
                 })
                 clearSelection()
               }}>
-                이 표현 질문
+                <Sparkle size={14} fill="currentColor" aria-hidden="true" /> 이 표현 질문
               </button>
             )}
             <button type="submit" className="sel-add">
