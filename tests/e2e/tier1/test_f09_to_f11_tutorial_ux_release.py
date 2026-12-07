@@ -258,10 +258,6 @@ class TestTier1F10CobaltUXAndCLS(E2ETestCase):
         bell = utilities.get_by_role("button", name="알림", exact=True)
         self.assertEqual(bell.inner_text().strip(), "")
         self.assertEqual(bell.locator("svg").count(), 1)
-        bell.click()
-        page.get_by_role("heading", name="이번 기말 전략", exact=True).wait_for()
-        self.assertEqual(bell.get_attribute("aria-current"), "page")
-        self.assertEqual(nav.locator('[aria-current="page"]').count(), 0)
 
         sidebar_count = page.locator("aside, [role='complementary'], .sidebar").count()
         self.assertEqual(
@@ -269,6 +265,11 @@ class TestTier1F10CobaltUXAndCLS(E2ETestCase):
             0,
             f"Layout must have zero sidebar elements (<aside>/complementary/.sidebar), found {sidebar_count}.",
         )
+
+        bell.click()
+        page.get_by_role("heading", name="이번 기말 전략", exact=True).wait_for()
+        self.assertEqual(bell.get_attribute("aria-current"), "page")
+        self.assertEqual(nav.locator('[aria-current="page"]').count(), 0)
 
     def test_t1_f10_02_mobile_two_column_reading_preserved_at_360px(self) -> None:
         """T1-F10-02: Mobile 2-column reading (.sheet.lr 1fr 1fr) preserved side-by-side at 360x740."""
