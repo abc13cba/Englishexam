@@ -463,7 +463,7 @@ class TestT2F02FocusBoundary(E2ETestCase):
         for (const p of all) {{
             p.sentences.forEach((s, si) => {{
                 sentences++;
-                for (const f of s.focus) {{
+                for (const f of [...s.focus, ...(s.teacherFocus ?? [])]) {{
                     total++;
                     const key = `${{p.id}}:${{si}}:${{f.phrase}}`;
                     if (seen.has(key)) dupes.push(key);
@@ -501,8 +501,8 @@ class TestT2F02FocusBoundary(E2ETestCase):
         for (const p of all) {{
             let expectedFocus = 0;
             for (const s of p.sentences) {{
-                if (s.focus.length === 0) emptySentenceCount++;
-                for (const f of s.focus) {{
+                if (s.focus.length === 0 && !s.teacherFocus?.length) emptySentenceCount++;
+                for (const f of [...s.focus, ...(s.teacherFocus ?? [])]) {{
                     if (f.phrase && s.en.includes(f.phrase)) expectedFocus++;
                 }}
             }}
