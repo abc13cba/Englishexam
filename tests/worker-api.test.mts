@@ -1105,13 +1105,16 @@ describe('Suite B — worker/sync.ts merge & node:sqlite D1 unit tests', () => {
     assert.deepEqual(await (await ask({ action: 'summary' })).json(), expected)
     assert.equal(calls, 3)
 
-    const attempts = await Promise.all(Array.from({ length: 8 }, () =>
+    // The blocked question, two answered questions, and first summary used four slots.
+    const attempts = await Promise.all(Array.from({ length: 47 }, () =>
       ask({ action: 'question', question: '무엇을 준비해?' })))
-    assert.equal(attempts.filter((response) => response.status === 200).length, 4)
-    assert.equal(attempts.filter((response) => response.status === 429).length, 4)
-    assert.equal(calls, 7)
+    assert.equal(attempts.filter((response) => response.status === 200).length, 46)
+    const rejected = attempts.filter((response) => response.status === 429)
+    assert.equal(rejected.length, 1)
+    assert.equal((await rejected[0].json()).error.code, 'ASSISTANT_DAILY_LIMIT')
+    assert.equal(calls, 49)
     assert.deepEqual(await (await ask({ action: 'summary' })).json(), expected)
-    assert.equal(calls, 7)
+    assert.equal(calls, 49)
   })
 
   test('node:sqlite D1 mock: ensureSchema idempotency, env.INVITE_CODE override, HTTPS Secure cookie, open registration, & ASSETS fallback', async () => {

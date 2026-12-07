@@ -15,7 +15,7 @@ import { ApiError, jsonResponse, parseJsonBody, type D1Database, type Env } from
 
 const MODEL = 'gpt-6-luna'
 const SUMMARY_VERSION = '1'
-const DAILY_USER_LIMIT = 8
+const DAILY_USER_LIMIT = 50
 const DAILY_SITE_LIMIT = 200
 const passages = [...mock2026SepG2Passages, ...textbookNeungyul2Passages].filter((item) => item.published)
 
