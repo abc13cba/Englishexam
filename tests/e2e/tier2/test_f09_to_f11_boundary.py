@@ -716,7 +716,7 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
                 if (offset < 0) throw new Error('Selection fixture is missing');
                 const range = document.createRange();
                 range.setStart(text, offset);
-                range.setEnd(text, offset + phrase.length);
+                range.setEnd(text, offset + phrase.trimEnd().length);
                 const selection = window.getSelection();
                 selection.removeAllRanges();
                 selection.addRange(range);
@@ -734,7 +734,7 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
             self.assertEqual(meaning.input_value(), korean)
             page.locator('.sel-bar').get_by_role('button', name='취소', exact=True).tap()
 
-        select(1, 'a')
+        select(1, 'a ')
         suggestions.get_by_text('문장 해석', exact=True).wait_for()
         self.assertIn('현재 저희는', suggestions.locator('.meaning-context').inner_text())
         self.assertEqual(meaning.input_value(), '')
@@ -890,7 +890,7 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
         sentence.scroll_into_view_if_needed()
         point = sentence.evaluate("""node => {
             const word = 'teacher';
-            const text = Array.from(node.childNodes).find(child =>
+            const text = Array.from(node.querySelector('.sentence-text').childNodes).find(child =>
                 child.nodeType === Node.TEXT_NODE && child.textContent.includes(word));
             const start = text.textContent.indexOf(word);
             const range = new Range();
