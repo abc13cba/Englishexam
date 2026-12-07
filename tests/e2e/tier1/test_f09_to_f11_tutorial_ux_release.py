@@ -237,7 +237,7 @@ class TestTier1F10CobaltUXAndCLS(E2ETestCase):
     """F-10: Final Mobile-First Cobalt UI/UX & 0px CLS (T1-F10-01..05)."""
 
     def test_t1_f10_01_cobalt_theme_tokens_and_three_tab_header_no_sidebar(self) -> None:
-        """T1-F10-01: Cobalt palette (#1f2de6/#eef0f3/#ffffff), exact 3 header nav tabs, and zero sidebar."""
+        """T1-F10-01: Cobalt palette (#3048bc/#f2f1ed/#fffefa), exact 3 header nav tabs, and zero sidebar."""
         page = self.new_page(viewport=VIEWPORT_DESKTOP_1280)
         enter_app_as_guest(page, self.base_url)
 

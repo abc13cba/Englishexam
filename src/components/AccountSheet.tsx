@@ -253,7 +253,7 @@ export function AccountSheet({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-head">
-          <h3>{isAuthenticated ? '계정 설정' : '게스트 모드'}</h3>
+          <h3>{isAuthenticated ? auth.user?.displayName : '게스트 모드'}</h3>
           <button type="button" className="sel-close" aria-label="닫기" onClick={onClose}>
             <X size={18} strokeWidth={1.75} aria-hidden="true" />
           </button>
@@ -332,12 +332,9 @@ export function AccountSheet({
             <ScreenHelp topic="account" />
             <div className="sheet-section">
               <div className="account-profile">
-                <div className="account-id-block">
-                  <div className="account-name-row">
-                    <strong className="account-name">{auth.user?.displayName}</strong>
-                    {isAdmin && <span className="gbadge">관리자</span>}
-                  </div>
+                <div className="account-name-row">
                   <span className="account-handle">@{auth.user?.username}</span>
+                  {isAdmin && <span className="gbadge">관리자</span>}
                 </div>
                 <button
                   type="button"

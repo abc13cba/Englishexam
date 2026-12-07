@@ -1350,7 +1350,7 @@ def _normalize_rgb(page: Page, css_color: str) -> str:
 
 
 def assert_cobalt_theme(page: Page, label: str = "") -> None:
-    """Assert Cobalt theme CSS tokens (#1f2de6 accent, #eef0f3 bg, #ffffff paper) & Pretendard font."""
+    """Assert Cobalt theme CSS tokens (#3048bc accent, #f2f1ed bg, #fffefa paper) & Pretendard font."""
     info = page.evaluate(
         """() => {
             const root = getComputedStyle(document.documentElement);
@@ -1369,14 +1369,14 @@ def assert_cobalt_theme(page: Page, label: str = "") -> None:
     paper_rgb = _normalize_rgb(page, info["paper"])
 
     errors: list[str] = []
-    if accent_rgb != "rgb(31, 45, 230)":
-        errors.append(f"--accent expected #1f2de6 (rgb(31, 45, 230)), got {info['accent']!r} ({accent_rgb})")
-    if bg_rgb != "rgb(238, 240, 243)":
-        errors.append(f"--bg expected #eef0f3 (rgb(238, 240, 243)), got {info['bg']!r} ({bg_rgb})")
-    if paper_rgb != "rgb(255, 255, 255)":
-        errors.append(f"--paper expected #ffffff (rgb(255, 255, 255)), got {info['paper']!r} ({paper_rgb})")
-    if info["bodyBg"] != "rgb(238, 240, 243)":
-        errors.append(f"body backgroundColor expected rgb(238, 240, 243), got {info['bodyBg']!r}")
+    if accent_rgb != "rgb(48, 72, 188)":
+        errors.append(f"--accent expected #3048bc (rgb(48, 72, 188)), got {info['accent']!r} ({accent_rgb})")
+    if bg_rgb != "rgb(242, 241, 237)":
+        errors.append(f"--bg expected #f2f1ed (rgb(242, 241, 237)), got {info['bg']!r} ({bg_rgb})")
+    if paper_rgb != "rgb(255, 254, 250)":
+        errors.append(f"--paper expected #fffefa (rgb(255, 254, 250)), got {info['paper']!r} ({paper_rgb})")
+    if info["bodyBg"] != "rgb(242, 241, 237)":
+        errors.append(f"body backgroundColor expected rgb(242, 241, 237), got {info['bodyBg']!r}")
     if "pretendard" not in info["fontFamily"].lower():
         errors.append(f"body fontFamily expected Pretendard, got {info['fontFamily']!r}")
 

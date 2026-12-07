@@ -2919,16 +2919,11 @@ h2 {
   gap: 10px;
 }
 
-.account-id-block {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
 .account-name-row {
   display: flex;
   align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
   gap: 8px;
   flex-wrap: wrap;
 }
