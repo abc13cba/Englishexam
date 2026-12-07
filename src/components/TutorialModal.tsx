@@ -35,7 +35,7 @@ type Lesson = {
 
 const lessons: Record<GuideChapter, Lesson> = {
   intro: {
-    tab: '소개', title: '기출부터 골라서, 다시 나올 것부터',
+    tab: '소개', title: '빈출 문제와 자동 복습',
     lead: '대원고 기출을 바탕으로 만든 내신 영어 공부 순서예요. 시험범위 지문과 자주 나오는 문제를 휴대폰에서 익히고 복습할 수 있어요.',
   },
   home: {

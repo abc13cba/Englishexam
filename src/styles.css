@@ -3937,6 +3937,12 @@ h2 {
   border-radius: 16px;
 }
 
+.guide-dialog .modal-head h3 {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
 .guide-body {
   padding-top: 12px;
   line-height: 1.6;
