@@ -3,6 +3,7 @@ import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronRight, HelpCircle, Moon, 
 import AccountSheet from './components/AccountSheet'
 import ArrangeSlots from './components/ArrangeSlots'
 import AuthScreen from './components/AuthScreen'
+import PassageAssistant from './components/PassageAssistant'
 import { ScreenHelp } from './components/ScreenHelp'
 import StudyExpression from './components/StudyExpression'
 import ToastContainer, { type ToastItem, type ToastKind } from './components/Toast'
@@ -658,6 +659,7 @@ export default function App() {
   const [arrangeProgress, setArrangeProgress] = useState<AnkiProgress>(() => readArrangeProgress(ownerId))
 
   const [activity, setActivity] = useState<Record<string, number>>(() => readDailyActivity(ownerId))
+  const [assistantPrompt, setAssistantPrompt] = useState<{ passageId: string; selection?: { sentence: number; phrase: string } } | null>(null)
   const [pendingSelection, setPendingSelection] = useState<PendingSelection | null>(null)
   const meaningSuggestion = pendingSelection
     ? suggestMeanings(currentPassage, pendingSelection.sentenceIndex, pendingSelection.phrase, pendingSelection.start)
@@ -2057,6 +2059,15 @@ export default function App() {
                 <span className="sub">{currentPassage.topic}</span>
               </div>
               <div className="phead-actions">
+                {!recallMode && (
+                  <button type="button" className="tool-pill" onClick={() => {
+                    stopAudio()
+                    clearSelection()
+                    setAssistantPrompt({ passageId: currentPassage.id })
+                  }}>
+                    지문 질문
+                  </button>
+                )}
                 <button type="button" className="tool-pill" onClick={() => setModalTab('active')}>
                   어휘 목록 <span className="num">{currentRecallCards.length}</span>
                   {currentTrashedCards.length > 0 && (
@@ -2843,6 +2854,18 @@ export default function App() {
                 ))}
               </div>
             )}
+            {!recallMode && (
+              <button type="button" className="tool-pill" onClick={() => {
+                stopAudio()
+                setAssistantPrompt({
+                  passageId: currentPassage.id,
+                  selection: { sentence: pendingSelection.sentenceIndex + 1, phrase: pendingSelection.phrase.slice(0, 120) },
+                })
+                clearSelection()
+              }}>
+                이 표현 질문
+              </button>
+            )}
             <button type="submit" className="sel-add">
               + {(recallMode ? recallStyle : pendingTarget) === 'meaning' ? '해석' : '빈칸'} 추가
             </button>
@@ -3006,6 +3029,31 @@ export default function App() {
             </div>
           )}
         </div>
+      )}
+
+      {page === 'passage' && assistantPrompt?.passageId === currentPassage.id && (
+        <PassageAssistant
+          key={currentPassage.id}
+          passageId={currentPassage.id}
+          title={currentPassage.title}
+          authenticated={auth.mode === 'authenticated'}
+          selection={assistantPrompt.selection}
+          onClose={() => setAssistantPrompt(null)}
+          onLogin={() => {
+            setAssistantPrompt(null)
+            setAuthScreenOpen(true)
+          }}
+          onEvidence={(sentence) => {
+            setAssistantPrompt(null)
+            requestAnimationFrame(() => {
+              const target = sheetRef.current?.querySelector<HTMLElement>(`[data-sidx="${sentence - 1}"] .sentence-text`)
+              if (!target) return
+              target.tabIndex = -1
+              target.focus({ preventScroll: true })
+              target.scrollIntoView({ block: 'center' })
+            })
+          }}
+        />
       )}
 
       {modalTab !== null && (

@@ -1030,6 +1030,81 @@ describe('Suite B — worker/sync.ts merge & node:sqlite D1 unit tests', () => {
     )
   })
 
+  test('Passage assistant authenticates, grounds responses, caches summaries and enforces quotas', async (t) => {
+    const { db, raw } = createSqliteD1Mock()
+    t.after(() => raw.close())
+    const env: Env = { DB: db, OPENAI_API_KEY: 'mock-luna-key' }
+    const url = 'https://readon.example'
+    const status = await worker.fetch(new Request(url + '/api/passage-assistant'), { DB: db })
+    assert.deepEqual(await status.json(), { enabled: false })
+    const registration = await worker.fetch(new Request(url + '/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'luna-reader', password: 'password123' }),
+    }), env)
+    assert.equal(registration.status, 201)
+    const cookie = registration.headers.get('set-cookie')?.split(';')[0] ?? ''
+
+    let calls = 0
+    const upstream = t.mock.method(globalThis, 'fetch', async (endpoint: string, init: RequestInit) => {
+      const data = JSON.parse(init.body as string)
+      assert.equal(new Headers(init.headers).get('authorization'), 'Bearer mock-luna-key')
+      if (endpoint.endsWith('/moderations')) {
+        return Response.json({ results: [{ flagged: data.input === 'blocked test question' }] })
+      }
+      assert.equal(endpoint, 'https://api.openai.com/v1/responses')
+      assert.equal(data.model, 'gpt-6-luna')
+      assert.equal(data.store, false)
+      const input = JSON.parse(data.input)
+      assert.equal(input.passage.sentences[1].number, 2)
+      assert.match(input.passage.sentences[1].english, /Pendington High School/)
+      assert.doesNotMatch(data.input, /luna-reader|private extra/)
+      calls += 1
+      return Response.json({ status: 'completed', output: [{ type: 'message', content: [{
+        type: 'output_text', text: JSON.stringify({ points: [
+          { text: '새 홍보 소책자를 준비하고 있어요.', evidence: [
+            { sentence: 2, quote: 'preparing a new school promotional brochure' },
+            { sentence: 1, quote: 'a made-up phrase' },
+          ] },
+          { text: '근거 없는 주장', evidence: [{ sentence: 900, quote: 'not real' }] },
+        ] }),
+      }] }] })
+    })
+
+    const ask = (input: Record<string, unknown>, session = cookie) => worker.fetch(new Request(url + '/api/passage-assistant', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: session },
+      body: JSON.stringify({ passageId: 'mock-2026-09-18', ...input }),
+    }), env)
+
+    assert.equal((await ask({ action: 'summary' }, '')).status, 401)
+    assert.equal((await ask({ action: 'question', question: '무슨 내용이야?', passageId: 'missing' })).status, 404)
+    assert.equal((await ask({ action: 'question', question: 'x'.repeat(401) })).status, 400)
+    assert.equal((await ask({ action: 'question', question: '무슨 내용이야?', sentence: 500 })).status, 400)
+    assert.equal(upstream.mock.callCount(), 0)
+    assert.equal((await ask({ action: 'question', question: 'blocked test question' })).status, 422)
+    assert.equal(calls, 0)
+
+    const answer = await ask({ action: 'question', question: '무엇을 준비해?', context: 'private extra', sentence: 2 })
+    assert.equal(answer.status, 200)
+    const expected = { points: [{ text: '새 홍보 소책자를 준비하고 있어요.', evidence: [
+      { sentence: 2, quote: 'preparing a new school promotional brochure' },
+    ] }] }
+    assert.deepEqual(await answer.json(), expected)
+    assert.equal(calls, 1)
+    assert.deepEqual(await (await ask({ action: 'summary' })).json(), expected)
+    assert.deepEqual(await (await ask({ action: 'summary' })).json(), expected)
+    assert.equal(calls, 2)
+
+    const attempts = await Promise.all(Array.from({ length: 8 }, () =>
+      ask({ action: 'question', question: '무엇을 준비해?' })))
+    assert.equal(attempts.filter((response) => response.status === 200).length, 5)
+    assert.equal(attempts.filter((response) => response.status === 429).length, 3)
+    assert.equal(calls, 7)
+    assert.deepEqual(await (await ask({ action: 'summary' })).json(), expected)
+    assert.equal(calls, 7)
+  })
+
   test('node:sqlite D1 mock: ensureSchema idempotency, env.INVITE_CODE override, HTTPS Secure cookie, open registration, & ASSETS fallback', async () => {
     const { db: db1, raw: raw1 } = createSqliteD1Mock()
     const { db: db2, raw: raw2 } = createSqliteD1Mock()

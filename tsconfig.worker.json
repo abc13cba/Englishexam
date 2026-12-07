@@ -14,5 +14,5 @@
     "noEmit": true,
     "types": []
   },
-  "include": ["worker/**/*.ts", "src/lib/reviewMode.ts"]
+  "include": ["worker/**/*.ts", "src/lib/reviewMode.ts", "src/lib/passageAssistant.ts", "src/types.ts", "src/content/mock2026SepG2.ts", "src/content/textbookNeungyul2.ts"]
 }

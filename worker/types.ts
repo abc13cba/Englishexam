@@ -50,6 +50,7 @@ export interface Env {
   ASSETS?: Fetcher
   INVITE_CODE?: string
   SESSION_SECRET?: string
+  OPENAI_API_KEY?: string
 }
 
 export interface ExportedHandler<E = Env> {

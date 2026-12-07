@@ -1,6 +1,7 @@
 import type { VocabGrade } from '../types.ts'
 import type { SerializedFsrsCard } from './fsrsScheduler.ts'
 import type { CramStyle, ReviewMode } from './reviewMode.ts'
+import type { PassageAssistantRequest, PassageAssistantResponse } from './passageAssistant.ts'
 import type { UsageCount } from './usage.ts'
 
 export type { VocabGrade, SerializedFsrsCard }
@@ -198,6 +199,8 @@ export interface ApiClientConfig {
 
 export interface ApiClient {
   health(): Promise<HealthResponse>
+  passageAssistantStatus(signal?: AbortSignal): Promise<{ enabled: boolean }>
+  passageAssistant(body: PassageAssistantRequest, signal?: AbortSignal): Promise<PassageAssistantResponse>
   register(body: RegisterRequest): Promise<RegisterResponse>
   login(body: LoginRequest): Promise<LoginResponse>
   logout(): Promise<OkResponse>
@@ -260,6 +263,7 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
       method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
       body?: unknown
       keepalive?: boolean
+      signal?: AbortSignal
     } = {},
   ): Promise<T> {
     const headers: Record<string, string> = {
@@ -275,6 +279,7 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
       method: init.method ?? 'GET',
       credentials: 'include',
       headers,
+      signal: init.signal,
     }
     if (bodyStr !== undefined) {
       fetchOptions.body = bodyStr
@@ -351,6 +356,12 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
   return {
     health() {
       return request<HealthResponse>('/api/health', { method: 'GET' })
+    },
+    passageAssistantStatus(signal) {
+      return request<{ enabled: boolean }>('/api/passage-assistant', { signal })
+    },
+    passageAssistant(body, signal) {
+      return request<PassageAssistantResponse>('/api/passage-assistant', { method: 'POST', body, signal })
     },
     register(body) {
       return request<RegisterResponse>('/api/auth/register', { method: 'POST', body })

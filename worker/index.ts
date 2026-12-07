@@ -12,9 +12,10 @@ import {
   handleUpdateProfile,
 } from './auth.ts'
 import { ensureSchema } from './db.ts'
+import { handlePassageAssistant } from './passageAssistant.ts'
 import { handleGetSync, handlePutSync } from './sync.ts'
 import { handleListUsage, handleRecordUsage } from './usage.ts'
-import { ApiError, jsonError, type Env, type ExportedHandler } from './types.ts'
+import { ApiError, jsonError, jsonResponse, type Env, type ExportedHandler } from './types.ts'
 
 const ADMIN_USER_RE = /^\/api\/admin\/users\/([^/]+)$/
 
@@ -80,6 +81,11 @@ async function routeApi(
       return method === 'POST'
         ? handleAdminResetPassword(request, env)
         : methodNotAllowed(['POST'])
+
+    case '/api/passage-assistant':
+      if (method === 'GET') return jsonResponse({ enabled: Boolean(env.OPENAI_API_KEY?.trim()) })
+      if (method === 'POST') return handlePassageAssistant(request, env)
+      return methodNotAllowed(['GET', 'POST'])
 
     case '/api/usage':
       return method === 'POST' ? handleRecordUsage(request, env) : methodNotAllowed(['POST'])

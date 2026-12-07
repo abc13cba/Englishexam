@@ -6,6 +6,8 @@ dist/
 __pycache__/
 *.pyc
 .pytest_cache/
+.dev.vars
+.dev.vars.*
 .env
 .env.*
 !.env.example
