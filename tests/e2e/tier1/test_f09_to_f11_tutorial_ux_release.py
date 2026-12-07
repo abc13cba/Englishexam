@@ -61,7 +61,7 @@ def _wait_for_tutorial_dialog(page: Page, timeout_ms: int = 5000) -> Locator:
         for i in range(any_dialogs.count()):
             cand = any_dialogs.nth(i)
             try:
-                if cand.is_visible() and re.search(r"튜토리얼|사용법|1\s*/\s*9|가이드", cand.inner_text(timeout=300)):
+                if cand.is_visible() and re.search(r"튜토리얼|사용법|1\s*/\s*4|가이드", cand.inner_text(timeout=300)):
                     return cand
             except Exception:
                 continue
@@ -101,10 +101,10 @@ def _extract_tutorial_seen_version(page: Page) -> int | None:
 
 
 class TestTier1F09Tutorial(E2ETestCase):
-    """F-09: First-Visit & Replayable 5-Step TutorialModal (T1-F09-01..05)."""
+    """F-09: First-visit and replayable tutorial (T1-F09-01..05)."""
 
     def test_t1_f09_01_tutorial_auto_opens_once_on_first_visit(self) -> None:
-        """T1-F09-01: Fresh context auto-opens TutorialModal at Step 1 of 9 after guest/auth entry."""
+        """T1-F09-01: First visit opens the introduction after guest entry."""
         page = self.new_page(viewport=VIEWPORT_MOBILE_390)
         enter_app_as_guest(page, self.base_url, dismiss_tutorial=False)
 
@@ -112,60 +112,59 @@ class TestTier1F09Tutorial(E2ETestCase):
         txt = dlg.inner_text()
         self.assertRegex(
             txt,
-            r"1\s*/\s*9",
-            f"First-visit TutorialModal must open at Step 1 of 9 ('1 / 9'). Dialog text: {txt[:300]!r}",
+            r"1\s*/\s*4",
+            f"First visit must open the introduction. Dialog text: {txt[:300]!r}",
         )
 
     def test_t1_f09_02_tutorial_forward_and_backward_navigation(self) -> None:
-        """T1-F09-02: Clicking 다음 advances 1 through 9 and clicking 이전 steps backward cleanly."""
+        """T1-F09-02: Next and previous visit lessons in order within the four chapters."""
         page = self.new_page(viewport=VIEWPORT_MOBILE_390)
         enter_app_as_guest(page, self.base_url, dismiss_tutorial=False)
 
         dlg = _wait_for_tutorial_dialog(page, timeout_ms=5000)
-        self.assertRegex(dlg.inner_text(), r"1\s*/\s*9")
+        self.assertRegex(dlg.inner_text(), r"1\s*/\s*4")
 
-        next_btn = dlg.get_by_role("button", name=re.compile(r"다음"))
-        for expected_step in range(2, 10):
-            self.assertGreater(
-                next_btn.count(),
-                0,
-                f"Expected '다음' button before reaching step {expected_step} / 9.",
-            )
-            next_btn.first.click()
-            page.wait_for_timeout(120)
-            self.assertRegex(
-                dlg.inner_text(),
-                rf"{expected_step}\s*/\s*9",
-                f"Tutorial did not advance to step {expected_step} / 9. Text: {dlg.inner_text()[:250]!r}",
-            )
+        toc = dlg.get_by_role("tablist", name="튜토리얼 목차")
+        self.assertEqual(toc.get_by_role("tab").all_inner_texts(), ["소개", "홈", "지문", "유형연습"])
+        next_btn = dlg.get_by_role("button", name="다음", exact=True)
+        for chapter, lesson in (
+            ("홈", None),
+            ("지문", "지문 읽기"),
+            ("지문", "표현"),
+            ("지문", "체화"),
+            ("유형연습", "무작위 배열"),
+            ("유형연습", "제목·주장"),
+            ("유형연습", "어휘 변형"),
+        ):
+            next_btn.click()
+            self.assertEqual(toc.get_by_role("tab", name=chapter, exact=True).get_attribute("aria-selected"), "true")
+            if lesson:
+                subtopics = dlg.get_by_role("group", name=f"{chapter} 세부 목차")
+                self.assertEqual(subtopics.get_by_role("button", name=lesson, exact=True).get_attribute("aria-current"), "true")
 
-        prev_btn = dlg.get_by_role("button", name=re.compile(r"이전"))
-        self.assertGreater(prev_btn.count(), 0, "Step 9 of tutorial must expose '이전' backward navigation button.")
-        prev_btn.first.click()
-        page.wait_for_timeout(120)
-        self.assertRegex(dlg.inner_text(), r"8\s*/\s*9", "Clicking '이전' from step 9 must return to step 8 / 9.")
-
-        prev_btn.first.click()
-        page.wait_for_timeout(120)
-        self.assertRegex(dlg.inner_text(), r"7\s*/\s*9", "Clicking '이전' from step 8 must return to step 7 / 9.")
+        prev_btn = dlg.get_by_role("button", name="이전", exact=True)
+        subtopics = dlg.get_by_role("group", name="유형연습 세부 목차")
+        for lesson in ("제목·주장", "무작위 배열"):
+            prev_btn.click()
+            self.assertEqual(subtopics.get_by_role("button", name=lesson, exact=True).get_attribute("aria-current"), "true")
+        prev_btn.click()
+        self.assertEqual(toc.get_by_role("tab", name="지문", exact=True).get_attribute("aria-selected"), "true")
 
     def test_t1_f09_03_completing_tutorial_persists_seen_version_across_reload(self) -> None:
-        """T1-F09-03: Finishing Step 9 closes TutorialModal, persists tutorialSeenVersion>=1, no reopen on reload."""
+        """T1-F09-03: Finishing the last lesson persists completion across reload."""
         page = self.new_page(viewport=VIEWPORT_DESKTOP_1280)
         enter_app_as_guest(page, self.base_url, dismiss_tutorial=False)
 
         dlg = _wait_for_tutorial_dialog(page, timeout_ms=5000)
-        next_btn = dlg.get_by_role("button", name=re.compile(r"다음"))
-        for _ in range(8):
-            next_btn.first.click()
-            page.wait_for_timeout(100)
-        self.assertRegex(dlg.inner_text(), r"9\s*/\s*9")
+        dlg.get_by_role("tab", name="유형연습", exact=True).click()
+        dlg.get_by_role("group", name="유형연습 세부 목차").get_by_role("button", name="어휘 변형").click()
+        self.assertRegex(dlg.inner_text(), r"4\s*/\s*4")
 
         finish_btn = dlg.get_by_role("button", name=re.compile(r"시작하기|완료|마치기"))
         self.assertGreater(
             finish_btn.count(),
             0,
-            f"Step 9 must show a finish button ('시작하기'/'완료'). Dialog text: {dlg.inner_text()[:250]!r}",
+            f"The last lesson must show a finish button. Dialog text: {dlg.inner_text()[:250]!r}",
         )
         finish_btn.first.click()
         dlg.wait_for(state="hidden", timeout=4000)
@@ -208,12 +207,12 @@ class TestTier1F09Tutorial(E2ETestCase):
         dlg = _wait_for_tutorial_dialog(page, timeout_ms=4000)
         self.assertRegex(
             dlg.inner_text(),
-            r"1\s*/\s*9",
-            f"Replaying tutorial from header '?' button must start at Step 1 ('1 / 9'). Got: {dlg.inner_text()[:250]!r}",
+            r"1\s*/\s*4",
+            f"Replaying from the header must open the introduction. Got: {dlg.inner_text()[:250]!r}",
         )
 
     def test_t1_f09_05_tutorial_uses_annotated_screenshots_without_duplicate_home_button(self) -> None:
-        """T1-F09-05: The global guide opens nine steps, with screenshots and numbered instructions on the study pages."""
+        """T1-F09-05: Study lessons show screenshots and numbered instructions."""
         page = self.new_page(viewport=VIEWPORT_DESKTOP_1280)
         enter_app_as_guest(page, self.base_url, dismiss_tutorial=True)
 
@@ -222,8 +221,9 @@ class TestTier1F09Tutorial(E2ETestCase):
         self.assertEqual(page.locator("main").get_by_role("button", name="사용법 보기").count(), 0)
         help_button.click()
         dlg = _wait_for_tutorial_dialog(page, timeout_ms=4000)
-        for step, image_count in enumerate((0, 1, 2, 2, 3, 2, 1, 1, 0), start=1):
-            self.assertIn(f"{step} / 9", dlg.inner_text())
+        lessons = ((1, 0), (2, 1), (3, 2), (3, 2), (3, 3), (4, 2), (4, 1), (4, 1))
+        for index, (chapter, image_count) in enumerate(lessons, start=1):
+            self.assertIn(f"{chapter} / 4", dlg.inner_text())
             images = dlg.get_by_role("img")
             self.assertEqual(images.count(), image_count)
             for image in images.all():
@@ -231,7 +231,7 @@ class TestTier1F09Tutorial(E2ETestCase):
                 self.assertGreater(image.evaluate("img => img.naturalWidth"), 0)
             if image_count:
                 self.assertGreaterEqual(dlg.locator(".tut-marker").count(), 2)
-            dlg.get_by_role("button", name="다음" if step < 9 else "시작하기", exact=True).click()
+            dlg.get_by_role("button", name="시작하기" if index == len(lessons) else "다음", exact=True).click()
 
 
 class TestTier1F10CobaltUXAndCLS(E2ETestCase):

@@ -12,7 +12,7 @@ import levelImage from '../assets/tutorial/guide-level.png'
 import titleImage from '../assets/tutorial/guide-title.png'
 import vocabImage from '../assets/tutorial/guide-vocab.png'
 import { guideHelp } from './ScreenHelp'
-import { guideChapters, type GuideChapter, type GuideTopic } from '../lib/studyGuide'
+import { guideSections, type GuideLesson, type GuideTopic } from '../lib/studyGuide'
 
 export const CURRENT_TUTORIAL_VERSION = 2
 
@@ -33,7 +33,9 @@ type Lesson = {
   detail?: string
 }
 
-const lessons: Record<GuideChapter, Lesson> = {
+const guideOrder = guideSections.flatMap<GuideLesson>((section) => section.topics)
+
+const lessons: Record<GuideLesson, Lesson> = {
   intro: {
     tab: '소개', title: '빈출 문제와 자동 복습',
     lead: '대원고 기출을 바탕으로 만든 내신 영어 공부 순서예요. 시험범위 지문과 자주 나오는 문제를 휴대폰에서 익히고 복습할 수 있어요.',
@@ -140,10 +142,6 @@ const lessons: Record<GuideChapter, Lesson> = {
     ] }],
     detail: '채점 뒤 놓친 표현과 잘못 고른 표현을 원문 뜻과 비교하세요. 같은 지문 새 변형을 누르면 바뀐 표현으로 다시 연습할 수 있어요. 전체에서 틀린 지문은 더 일찍 복습에 돌아와요.',
   },
-  strategy: {
-    tab: '기말 전략', title: '이번 기말에 무엇부터 할지 정해요',
-    lead: '상단의 종 아이콘을 눌러 지문 읽기와 유형연습이 기출의 어떤 문항에 연결되는지 확인하세요. 시간이 부족하면 어디에 시간을 먼저 쓸지도 정리해 뒀어요.',
-  },
 }
 
 function TutorialFigure({ visual, start }: { visual: Visual; start: number }) {
@@ -167,8 +165,8 @@ function TutorialFigure({ visual, start }: { visual: Visual; start: number }) {
   )
 }
 
-function isChapter(topic: GuideTopic): topic is GuideChapter {
-  return guideChapters.some((chapter) => chapter === topic)
+function isGuideLesson(topic: GuideTopic): topic is GuideLesson {
+  return guideOrder.some((item) => item === topic)
 }
 
 export default function TutorialModal({
@@ -183,12 +181,14 @@ export default function TutorialModal({
   const dialog = useRef<HTMLDialogElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const tabs = useRef<HTMLDivElement>(null)
-  const chapter = isChapter(topic) ? topic : null
-  const index = chapter ? guideChapters.indexOf(chapter) : -1
-  const lesson = chapter ? lessons[chapter] : null
-  const extra = !isChapter(topic) ? guideHelp[topic] : null
-  const lastPage = index === guideChapters.length - 1
-  const chapterHelp = chapter && chapter in guideHelp ? guideHelp[chapter as keyof typeof guideHelp] : null
+  const sectionIndex = guideSections.findIndex((section) => section.topics.some((item) => item === topic))
+  const section = guideSections[sectionIndex]
+  const isLesson = isGuideLesson(topic)
+  const lessonIndex = isLesson ? guideOrder.indexOf(topic) : -1
+  const lesson = isLesson ? lessons[topic] : null
+  const extra = isLesson ? null : guideHelp[topic]
+  const lastPage = lessonIndex === guideOrder.length - 1
+  const lessonHelp = lesson && topic in guideHelp ? guideHelp[topic as keyof typeof guideHelp] : null
 
   useLayoutEffect(() => {
     const el = dialog.current
@@ -198,7 +198,6 @@ export default function TutorialModal({
 
   useEffect(() => {
     if (body.current) body.current.scrollTop = 0
-    tabs.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [topic])
 
   const visuals = lesson?.visuals ?? []
@@ -214,7 +213,7 @@ export default function TutorialModal({
       <div className="modal-box tut-box">
         <div className="modal-head">
           <div>
-            {chapter && <span className="tut-step-meta num">{index + 1} / {guideChapters.length}</span>}
+            {section && <span className="tut-step-meta num">{sectionIndex + 1} / {guideSections.length}</span>}
             <h3 id="guide-heading">{lesson?.title ?? extra?.title}</h3>
           </div>
           <button type="button" className="sel-close" aria-label="튜토리얼 닫기" onClick={onSkip}>
@@ -222,33 +221,43 @@ export default function TutorialModal({
           </button>
         </div>
 
-        {chapter && (
-          <div ref={tabs} className="tut-steps" role="tablist" aria-label="튜토리얼 단계">
-            {guideChapters.map((item, i) => (
-              <button key={item} type="button" role="tab" aria-selected={item === chapter}
-                aria-controls="guide-body" tabIndex={item === chapter ? 0 : -1}
-                onClick={() => setTopic(item)}
+        {section && (
+          <div ref={tabs} className="tut-steps" role="tablist" aria-label="튜토리얼 목차">
+            {guideSections.map((item, i) => (
+              <button key={item.label} id={`guide-tab-${i}`} type="button" role="tab" aria-selected={i === sectionIndex}
+                aria-controls="guide-body" tabIndex={i === sectionIndex ? 0 : -1}
+                onClick={() => { if (i !== sectionIndex) setTopic(item.topics[0]) }}
                 onKeyDown={(event) => {
                   const positions: Record<string, number> = {
-                    ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: guideChapters.length - 1,
+                    ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: guideSections.length - 1,
                   }
                   const requested = positions[event.key]
                   if (requested === undefined) return
                   event.preventDefault()
-                  const next = Math.min(guideChapters.length - 1, Math.max(0, requested))
-                  setTopic(guideChapters[next])
+                  const next = Math.min(guideSections.length - 1, Math.max(0, requested))
+                  if (next !== i) setTopic(guideSections[next].topics[0])
                   tabs.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus()
                 }}>
-                {lessons[item].tab}
+                {item.label}
               </button>
             ))}
           </div>
         )}
 
-        <div className="modal-body guide-body" ref={body} id="guide-body" role={chapter ? 'tabpanel' : undefined}
-          aria-labelledby="guide-heading">
+        <div className="modal-body guide-body" ref={body} id="guide-body" role={section ? 'tabpanel' : undefined}
+          aria-labelledby={section ? `guide-tab-${sectionIndex}` : 'guide-heading'}>
+          {section && section.topics.length > 1 && (
+            <div className="tut-substeps" role="group" aria-label={`${section.label} 세부 목차`}>
+              {section.topics.map((item) => (
+                <button key={item} type="button" aria-current={item === topic ? 'true' : undefined}
+                  onClick={() => setTopic(item)}>
+                  {lessons[item].tab}
+                </button>
+              ))}
+            </div>
+          )}
           {lesson?.lead && <p className="guide-lead">{lesson.lead}</p>}
-          {chapter === 'intro' && (
+          {topic === 'intro' && (
             <dl className="guide-intro">
               <div>
                 <dt>기출에서 필요한 문제만</dt>
@@ -266,20 +275,23 @@ export default function TutorialModal({
               start={1 + visuals.slice(0, i).reduce((count, preceding) => count + preceding.markers.length, 0)} />
           ))}
           {lesson?.detail && <p className="guide-detail">{lesson.detail}</p>}
-          {chapterHelp && (
+          {lessonHelp && (
             <details className="guide-more">
               <summary>세부 조작 더 보기</summary>
               <dl className="guide-intro">
-                {chapterHelp.items.map(([label, explanation]) => (
+                {lessonHelp.items.map(([label, explanation]) => (
                   <div key={label}><dt>{label}</dt><dd>{explanation}</dd></div>
                 ))}
               </dl>
             </details>
           )}
           {lastPage && (
-            <button type="button" className="cta" onClick={onOpenStrategy}>
-              이번 기말 전략 바로 보기 <ArrowRight size={16} aria-hidden="true" />
-            </button>
+            <div className="guide-strategy">
+              <p>상단의 종 아이콘에서도 이번 기말 전략을 열 수 있어요.</p>
+              <button type="button" className="cta" onClick={onOpenStrategy}>
+                이번 기말 전략 바로 보기 <ArrowRight size={16} aria-hidden="true" />
+              </button>
+            </div>
           )}
           {extra && (
             <dl className="guide-intro">
@@ -292,20 +304,20 @@ export default function TutorialModal({
 
         <div className="modal-foot tut-foot">
           <button type="button" className="mitem-btn" onClick={onSkip}>
-            {chapter ? '건너뛰기' : '닫기'}
+            {lesson ? '건너뛰기' : '닫기'}
           </button>
           <div className="tut-foot-right">
-            {index > 0 && (
-              <button type="button" className="next ghost" onClick={() => setTopic(guideChapters[index - 1])}>
+            {lessonIndex > 0 && (
+              <button type="button" className="next ghost" onClick={() => setTopic(guideOrder[lessonIndex - 1])}>
                 <ChevronLeft size={16} aria-hidden="true" /> 이전
               </button>
             )}
-            {!chapter ? (
+            {!lesson ? (
               <button type="button" className="next ghost" onClick={() => setTopic('intro')}>전체 사용법</button>
             ) : lastPage ? (
               <button type="button" className="next vsubmit" onClick={onComplete}>시작하기</button>
             ) : (
-              <button type="button" className="next vsubmit" onClick={() => setTopic(guideChapters[index + 1])}>
+              <button type="button" className="next vsubmit" onClick={() => setTopic(guideOrder[lessonIndex + 1])}>
                 다음 <ChevronRight size={16} aria-hidden="true" />
               </button>
             )}

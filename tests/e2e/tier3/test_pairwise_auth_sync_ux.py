@@ -199,7 +199,7 @@ class TestTier3PairwiseAuthSyncUX(E2ETestCase):
         username = self.unique_username("tutsync")
         password = "pw_tutsync_2026"
 
-        # Device A: register without dismissing tutorial -> complete all 9 steps
+        # Device A: register and complete the tutorial.
         page_a = self.new_page(viewport=VIEWPORT_DESKTOP_1280)
         register_user_ui(
             page_a,
@@ -233,8 +233,8 @@ class TestTier3PairwiseAuthSyncUX(E2ETestCase):
         replay_dlg = open_tutorial_from_header(page_b, timeout_ms=5000)
         self.assertRegex(
             replay_dlg.inner_text(),
-            r"1\s*/\s*9",
-            "Replaying tutorial from header '?' on Device B must open at Step 1 / 9.",
+            r"1\s*/\s*4",
+            "Replaying the tutorial from the header on Device B must open the introduction.",
         )
 
     def test_t3_08_guest_local_namespace_migrates_losslessly_on_signup(self) -> None:

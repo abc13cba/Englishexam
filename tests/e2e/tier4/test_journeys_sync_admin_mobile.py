@@ -604,7 +604,7 @@ class TestTier4JourneysSyncAdminMobile(E2ETestCase):
 
         # 9) Tutorial Replay from Header '?' at 360x740
         replay_dlg = open_tutorial_from_header(page, timeout_ms=5000)
-        self.assertRegex(replay_dlg.inner_text(), r"1\s*/\s*9", "Header '?' tutorial replay must open at Step 1 / 9.")
+        self.assertRegex(replay_dlg.inner_text(), r"1\s*/\s*4", "Replaying the tutorial must open the introduction.")
         assert_viewport_health(page, label="T4-08 Tutorial Replay 360px")
         assert_min_tap_targets(
             page,

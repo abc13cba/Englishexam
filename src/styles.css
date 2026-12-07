@@ -4097,21 +4097,18 @@ h2 {
 }
 
 .tut-steps {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   flex: none;
   gap: 4px;
   margin: 0 16px;
   padding: 2px 2px 4px;
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-  scrollbar-width: thin;
   border-bottom: 1px solid var(--hair);
 }
 
 .tut-steps button {
-  flex: none;
   min-height: 44px;
-  padding: 4px 10px;
+  padding: 4px;
   border-radius: var(--radius-control);
   color: var(--muted);
   font-size: 13px;
@@ -4122,6 +4119,47 @@ h2 {
 .tut-steps button[aria-selected="true"] {
   background: var(--tint);
   color: var(--accent);
+}
+
+.tut-substeps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin: -4px 0 12px;
+}
+
+.tut-substeps button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 4px;
+  border-bottom: 2px solid transparent;
+  color: var(--ink2);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tut-substeps button:hover,
+.tut-substeps button[aria-current="true"] {
+  color: var(--accent);
+}
+
+.tut-substeps button[aria-current="true"] {
+  border-bottom-color: currentColor;
+}
+
+.guide-strategy {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hair);
+}
+
+.guide-strategy p {
+  margin: 0;
+  color: var(--ink2);
+  font-size: 14px;
 }
 
 .tut-figure {
@@ -4287,8 +4325,7 @@ h2 {
   gap: 8px 12px;
 }
 
-.exam-study-head h2,
-.exam-strategy-priority h2 {
+.exam-study-head h2 {
   font-size: 18px;
   letter-spacing: -0.01em;
   word-break: keep-all;
@@ -4345,21 +4382,50 @@ h2 {
   word-break: keep-all;
 }
 
-.exam-strategy-priority {
-  padding: 14px 16px;
-  border-inline-start: 2px solid var(--accent);
-  background: var(--paper);
+.exam-strategy .exam-arrange-tip {
+  margin-top: 2px;
+  padding-top: 9px;
+  border-top: 1px solid var(--hair);
+  color: var(--muted);
+  font-size: 13px;
 }
 
-.exam-strategy-priority p {
-  font-size: 14px;
+.exam-arrange-tip strong {
+  color: var(--ink2);
+  font-weight: 650;
+}
+
+.exam-strategy-device {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 13px 14px;
+  border-radius: 6px;
+  background: var(--tint);
+  color: var(--accent);
+}
+
+.exam-strategy-device svg {
+  flex: none;
+}
+
+.exam-strategy-device h2 {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  word-break: keep-all;
+}
+
+.exam-strategy-device p {
+  margin-top: 2px;
+  font-size: 13px;
 }
 
 .exam-strategy-footer {
   margin-top: 20px;
 }
 
-.exam-strategy .exam-strategy-device,
 .exam-strategy-source {
   color: var(--muted);
   font-size: 13px;

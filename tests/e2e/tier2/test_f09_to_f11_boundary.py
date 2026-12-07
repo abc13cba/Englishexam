@@ -84,7 +84,7 @@ class TestT2F09TutorialBoundary(E2ETestCase):
         enter_app_as_guest(page, self.base_url, dismiss_tutorial=False)
 
         dlg = _wait_for_tutorial_dialog(page)
-        self.assertRegex(dlg.inner_text(), r"1\s*/\s*9", "Tutorial must open at Step 1 / 9.")
+        self.assertRegex(dlg.inner_text(), r"1\s*/\s*4", "Tutorial must open at the introduction.")
 
         skip_btn = dlg.get_by_role("button", name=_RE_TUTORIAL_SKIP)
         if skip_btn.count() > 0 and skip_btn.first.is_visible():
@@ -122,12 +122,12 @@ class TestT2F09TutorialBoundary(E2ETestCase):
         )
 
     def test_t2_f09_02_tutorial_step1_prev_disabled_and_last_step_completes(self) -> None:
-        """T2-F09-02: Step 1 disables/hides '이전'; Step 9 replaces '다음' with completion CTA and closes cleanly."""
+        """T2-F09-02: The first lesson has no previous button and the last lesson offers completion."""
         page = self.new_page(viewport=VIEWPORT_DESKTOP_1280)
         enter_app_as_guest(page, self.base_url, dismiss_tutorial=False)
 
         dlg = _wait_for_tutorial_dialog(page)
-        self.assertRegex(dlg.inner_text(), r"1\s*/\s*9")
+        self.assertRegex(dlg.inner_text(), r"1\s*/\s*4")
 
         # On Step 1: '이전' must be absent/hidden OR disabled
         prev_btn = dlg.get_by_role("button", name=_RE_TUTORIAL_PREV)
@@ -137,33 +137,17 @@ class TestT2F09TutorialBoundary(E2ETestCase):
                 "On Tutorial Step 1, visible '이전' button must be disabled.",
             )
 
-        # Advance 8 times from Step 1 -> Step 9
-        for expected_step in range(2, 10):
-            next_btn = dlg.get_by_role("button", name=_RE_TUTORIAL_NEXT)
-            self.assertGreater(
-                next_btn.count(),
-                0,
-                f"Expected '다음' button on Step {expected_step - 1} of 9.",
-            )
-            next_btn.first.click()
-            self.assertRegex(
-                dlg.inner_text(),
-                rf"{expected_step}\s*/\s*9",
-                f"Expected step indicator '{expected_step} / 9' after clicking '다음'.",
-            )
+        next_btn = dlg.get_by_role("button", name=_RE_TUTORIAL_NEXT)
+        for _ in range(7):
+            next_btn.click()
+        self.assertIn("4 / 4", dlg.inner_text())
 
-        # On Step 9: '다음' must be absent/hidden and finish CTA must complete & close dialog
-        next_on_last = dlg.get_by_role("button", name=_RE_TUTORIAL_NEXT)
-        if next_on_last.count() > 0:
-            self.assertFalse(
-                next_on_last.first.is_visible(),
-                "On Step 9 of 9, '다음' must be replaced by completion CTA (not overflow to Step 10).",
-            )
+        self.assertFalse(next_btn.is_visible())
         finish_btn = dlg.get_by_role("button", name=_RE_TUTORIAL_FINISH)
         self.assertGreater(
             finish_btn.count(),
             0,
-            "On Step 9 of 9, completion button ('시작하기'/'완료') must be visible.",
+            "The last lesson must offer the completion button.",
         )
         finish_btn.first.click()
         dlg.wait_for(state="hidden", timeout=4000)
@@ -210,7 +194,7 @@ class TestT2F09TutorialBoundary(E2ETestCase):
         # Replay tutorial from header '?' button
         _click_header_tutorial_replay(page)
         dlg = _wait_for_tutorial_dialog(page, timeout_ms=5000)
-        self.assertRegex(dlg.inner_text(), r"1\s*/\s*9", "Replayed tutorial must start at Step 1 / 9.")
+        self.assertRegex(dlg.inner_text(), r"1\s*/\s*4", "Replayed tutorial must open the introduction.")
 
         # Close tutorial
         close_btn = dlg.get_by_role("button", name=_RE_TUTORIAL_SKIP)
@@ -229,8 +213,8 @@ class TestT2F09TutorialBoundary(E2ETestCase):
         tab_24 = page.get_by_role("tablist", name="지문 선택").get_by_role("tab", name="24번", exact=True)
         self.assertEqual(tab_24.get_attribute("aria-selected"), "true")
 
-    def test_t2_f09_05_tutorial_rapid_clicks_stay_bounded_1_to_9(self) -> None:
-        """T2-F09-05: Rapidly clicking Next/Finish 10 times stays within [1..9] and closes cleanly with 0 errors."""
+    def test_t2_f09_05_tutorial_rapid_clicks_stay_within_chapters(self) -> None:
+        """T2-F09-05: Rapidly clicking Next/Finish stays within the four chapters and closes cleanly."""
         page = self.new_page(viewport=VIEWPORT_DESKTOP_1280)
         enter_app_as_guest(page, self.base_url, dismiss_tutorial=False)
 
@@ -241,7 +225,7 @@ class TestT2F09TutorialBoundary(E2ETestCase):
             txt = dlg.inner_text()
             self.assertNotRegex(
                 txt,
-                r"(?:0|10|11)\s*/\s*9|NaN|undefined",
+                r"(?:0|[5-9]|\d{2,})\s*/\s*4|NaN|undefined",
                 f"Invalid tutorial step indicator encountered during rapid clicking: {txt!r}",
             )
             action = dlg.get_by_role("button", name=_RE_TUTORIAL_NEXT).or_(
@@ -260,11 +244,12 @@ class TestT2F09TutorialBoundary(E2ETestCase):
         enter_app_as_guest(page, self.base_url, dismiss_tutorial=True)
         _click_header_tutorial_replay(page)
         dlg = _wait_for_tutorial_dialog(page)
-        for tab, text, images in (
-            ('체화', '헷갈린 표현은 더 일찍', 3),
-            ('무작위 배열', '복습으로 다시 나올 수 있어요', 2),
+        for chapter, lesson, text, images in (
+            ('지문', '체화', '헷갈린 표현은 더 일찍', 3),
+            ('유형연습', '무작위 배열', '복습으로 다시 나올 수 있어요', 2),
         ):
-            dlg.get_by_role('tab', name=tab, exact=True).click()
+            dlg.get_by_role('tab', name=chapter, exact=True).click()
+            dlg.get_by_role('group', name=f'{chapter} 세부 목차').get_by_role('button', name=lesson, exact=True).click()
             self.assertIn(text, dlg.inner_text())
             self.assertEqual(dlg.get_by_role('img').count(), images)
         dlg.get_by_role('button', name='튜토리얼 닫기', exact=True).click()
@@ -272,6 +257,7 @@ class TestT2F09TutorialBoundary(E2ETestCase):
         _open_nav_tab(page, '지문')
         page.get_by_role('button', name='지문 사용법', exact=True).click()
         dlg.get_by_role('heading', name='지문의 전체 뜻부터 잡아요').wait_for()
+        self.assertEqual(dlg.get_by_role('tab', name='지문', exact=True).get_attribute('aria-selected'), 'true')
         self.assertIn('전체 듣기로 열린 지문을 처음부터', dlg.inner_text())
         self.assertIn('별 버튼의 AI 질문', dlg.inner_text())
         self.assertIn('원문 근거로 이동', dlg.inner_text())
@@ -281,6 +267,7 @@ class TestT2F09TutorialBoundary(E2ETestCase):
         dock.get_by_role('button', name='체화', exact=True).click()
         page.get_by_role('button', name='체화 사용법', exact=True).press('Space')
         dlg.get_by_role('heading', name='뜻과 빈칸을 떠올려 본 뒤 평가해요').wait_for()
+        self.assertEqual(dlg.get_by_role('button', name='체화', exact=True).get_attribute('aria-current'), 'true')
         dlg.get_by_role('button', name='튜토리얼 닫기', exact=True).click()
         self.assertTrue(dock.get_by_role('button', name='정답 보기', exact=True).is_visible())
 
@@ -293,6 +280,7 @@ class TestT2F09TutorialBoundary(E2ETestCase):
             page.get_by_role('tablist', name='유형 선택').get_by_role('button', name=button, exact=True).click()
             page.locator('main button.screen-help').click()
             dlg.get_by_role('heading', name=heading, exact=True).wait_for()
+            self.assertEqual(dlg.get_by_role('button', name=button, exact=True).get_attribute('aria-current'), 'true')
             dlg.get_by_role('button', name='튜토리얼 닫기', exact=True).click()
 
     def test_t2_f09_08_strategy_reminder_and_guide_link(self) -> None:
@@ -306,7 +294,9 @@ class TestT2F09TutorialBoundary(E2ETestCase):
         self.assertIn('고2 기출 4회', strategy.inner_text())
         self.assertRegex(strategy.inner_text(), r'한 시험 평균\s+20\.3\s*문항')
         self.assertIn('9.5문항', strategy.inner_text())
-        self.assertIn('태블릿 화면을 권장', strategy.inner_text())
+        strategy.get_by_role('heading', name='패드에서 보는 걸 권장해요', exact=True).wait_for()
+        self.assertIn('교과서 무작위 배열은 건너뛰어도 돼요.', strategy.inner_text())
+        self.assertNotIn('시간이 부족하면 모의고사 배열부터', strategy.inner_text())
         assert_no_horizontal_overflow(page)
 
         page.reload()
@@ -317,7 +307,8 @@ class TestT2F09TutorialBoundary(E2ETestCase):
 
         _click_header_tutorial_replay(page)
         guide = _wait_for_tutorial_dialog(page)
-        guide.get_by_role('tab', name='기말 전략', exact=True).click()
+        guide.get_by_role('tab', name='유형연습', exact=True).click()
+        guide.get_by_role('group', name='유형연습 세부 목차').get_by_role('button', name='어휘 변형', exact=True).click()
         guide.get_by_role('button', name='이번 기말 전략 바로 보기', exact=True).click()
         page.get_by_role('heading', name='이번 기말 전략', exact=True).wait_for()
 

@@ -284,38 +284,29 @@ def assert_tutorial_not_open(page: Page, wait_ms: int = 1200) -> None:
             continue
         name = cand.get_attribute("aria-label") or ""
         txt = cand.inner_text()
-        if RE_TUTORIAL_DIALOG.search(name) or re.search(r"튜토리얼|사용법|1\s*/\s*9", txt):
+        if RE_TUTORIAL_DIALOG.search(name) or re.search(r"튜토리얼|사용법|1\s*/\s*4", txt):
             raise AssertionError(
                 f"TutorialModal unexpectedly auto-opened when it should already be marked seen: {txt[:200]!r}"
             )
 
 
 def complete_tutorial(page: Page, dialog: Locator | None = None) -> None:
-    """Step through all 9 steps of TutorialModal and click the completion CTA."""
+    """Read the lessons in order and click the completion CTA."""
     dlg = dialog or wait_for_tutorial_dialog(page)
     step1_txt = dlg.inner_text()
-    if not re.search(r"1\s*/\s*9", step1_txt):
-        raise AssertionError(f"Expected tutorial to start at step '1 / 9', got: {step1_txt[:200]!r}")
+    if not re.search(r"1\s*/\s*4", step1_txt):
+        raise AssertionError(f"Expected tutorial to start at the introduction, got: {step1_txt[:200]!r}")
 
-    for step in range(1, 9):
-        next_btn = dlg.get_by_role("button", name=re.compile(r"다음"))
-        if next_btn.count() == 0 or not next_btn.first.is_visible():
-            raise AssertionError(
-                f"Tutorial '다음' button missing on step {step}/9. Dialog text: {dlg.inner_text()[:250]!r}"
-            )
-        next_btn.first.click()
-        page.wait_for_timeout(150)
-        expected_step = step + 1
+    next_btn = dlg.get_by_role("button", name="다음", exact=True)
+    for expected_chapter in (2, 3, 3, 3, 4, 4, 4):
+        next_btn.click()
         cur_txt = dlg.inner_text()
-        if not re.search(rf"{expected_step}\s*/\s*9", cur_txt):
+        if not re.search(rf"{expected_chapter}\s*/\s*4", cur_txt):
             raise AssertionError(
-                f"Expected tutorial step indicator '{expected_step} / 9' after clicking Next, got: {cur_txt[:200]!r}"
+                f"Expected chapter '{expected_chapter} / 4' after clicking Next, got: {cur_txt[:200]!r}"
             )
 
-    finish_btn = dlg.get_by_role("button", name=re.compile(r"시작하기|완료|닫기"))
-    if finish_btn.count() == 0 or not finish_btn.first.is_visible():
-        raise AssertionError(f"Tutorial completion CTA missing on step 9/9. Text: {dlg.inner_text()[:250]!r}")
-    finish_btn.first.click()
+    dlg.get_by_role("button", name="시작하기", exact=True).click()
     dlg.wait_for(state="hidden", timeout=4000)
 
 

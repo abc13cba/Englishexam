@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
-import { ArrowRight, X } from 'lucide-react'
+import { ArrowRight, Tablet, X } from 'lucide-react'
 import {
   averageQuestions, coveredQuestionTotal, examQuestionTotal, examSamples, skillQuestionCount, strategySkills,
 } from '../lib/examStrategy'
@@ -64,6 +64,14 @@ export default function ExamStrategy({
         </figure>
       </section>
 
+      <aside className="exam-strategy-device" aria-labelledby="exam-device-title">
+        <Tablet size={20} strokeWidth={1.8} aria-hidden="true" />
+        <div>
+          <h2 id="exam-device-title">패드에서 보는 걸 권장해요</h2>
+          <p>지문과 해석을 한눈에 볼 수 있어요. 휴대폰 화면은 다듬는 중이에요.</p>
+        </div>
+      </aside>
+
       <div className="exam-study-routes">
         <section className="exam-study-route" aria-labelledby="exam-reading">
           <div className="exam-study-head">
@@ -89,19 +97,11 @@ export default function ExamStrategy({
             </button>
           </div>
           <SkillAverages skills={practiceSkills} />
+          <p className="exam-arrange-tip"><strong>교과서 무작위 배열</strong>은 건너뛰어도 돼요.</p>
         </section>
       </div>
 
-      <aside className="exam-strategy-priority" aria-labelledby="exam-order">
-        <h2 id="exam-order">시간이 부족하면 모의고사 배열부터</h2>
-        <p>한 시험에서 문장 순서·삽입은 모의고사 지문 평균 2문항, 교과서 평균 1문항이었어요. 문장 순서만 보면 교과서는 평균 0.5문항이었어요.</p>
-        <p><strong>교과서 무작위 배열은 거의 건너뛰세요.</strong> 시간이 남으면 연결어와 문단 흐름을 한 번 확인하세요.</p>
-      </aside>
-
       <footer className="exam-strategy-footer">
-        <p className="exam-strategy-device">
-          화면 디자인을 다듬는 중이에요. 지문과 해석을 한눈에 보려면 휴대폰보다 태블릿 화면을 권장해요.
-        </p>
         <details className="exam-strategy-source">
           <summary>집계 기준 보기</summary>
           <p>

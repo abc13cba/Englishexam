@@ -1,7 +1,13 @@
 import { createContext } from 'react'
 
-export const guideChapters = ['intro', 'home', 'passage', 'expressions', 'recall', 'arr', 'ttl', 'voc', 'strategy'] as const
-export type GuideChapter = typeof guideChapters[number]
-export type GuideTopic = GuideChapter | 'vocabulary' | 'trash' | 'level' | 'login' | 'account' | 'admin'
+export const guideSections = [
+  { label: '소개', topics: ['intro'] },
+  { label: '홈', topics: ['home'] },
+  { label: '지문', topics: ['passage', 'expressions', 'recall'] },
+  { label: '유형연습', topics: ['arr', 'ttl', 'voc'] },
+] as const
+
+export type GuideLesson = typeof guideSections[number]['topics'][number]
+export type GuideTopic = GuideLesson | 'vocabulary' | 'trash' | 'level' | 'login' | 'account' | 'admin'
 
 export const StudyGuideContext = createContext<(topic: GuideTopic) => void>(() => undefined)
