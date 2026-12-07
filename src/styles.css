@@ -2570,6 +2570,14 @@ h2 {
   flex: none;
 }
 
+.top-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-inline-end: 4px;
+  border-inline-end: 1px solid var(--hair);
+}
+
 .top-icon-btn {
   width: 44px;
   height: 44px;
@@ -2589,7 +2597,8 @@ h2 {
   color: var(--accent);
 }
 
-.theme-toggle[aria-pressed="true"] {
+.theme-toggle[aria-pressed="true"],
+.top-notice-btn[aria-current="page"] {
   background: var(--tint);
   color: var(--accent);
 }

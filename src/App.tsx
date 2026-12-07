@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronRight, HelpCircle, Moon, Square, Sun, Volume2, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, Bell, Check, ChevronRight, HelpCircle, Moon, Square, Sun, Volume2, X } from 'lucide-react'
 import AccountSheet from './components/AccountSheet'
 import ArrangeSlots from './components/ArrangeSlots'
 import AuthScreen from './components/AuthScreen'
@@ -1807,30 +1807,39 @@ export default function App() {
           <button className={page === 'practice' ? 'on' : ''} aria-current={page === 'practice' ? 'page' : undefined} onClick={() => navigate('practice')}>
             유형연습
           </button>
-          <button className={page === 'notice' ? 'on' : ''} aria-current={page === 'notice' ? 'page' : undefined} onClick={() => navigate('notice')}>
-            알림
-          </button>
         </nav>
         <div className="top-actions">
-          <button
-            type="button"
-            className="top-icon-btn theme-toggle"
-            aria-label="다크 모드"
-            aria-pressed={theme === 'dark'}
-            title={theme === 'dark' ? '밝은 모드로 전환' : '다크 모드로 전환'}
-            onClick={toggleTheme}
-          >
-            {theme === 'dark' ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
-          </button>
-          <button
-            type="button"
-            className="top-icon-btn"
-            aria-label="튜토리얼 보기"
-            title="튜토리얼 보기"
-            onClick={() => setGuideTopic('intro')}
-          >
-            <HelpCircle size={16} strokeWidth={1.8} aria-hidden="true" />
-          </button>
+          <div className="top-tools" role="group" aria-label="빠른 도구">
+            <button
+              type="button"
+              className="top-icon-btn theme-toggle"
+              aria-label="다크 모드"
+              aria-pressed={theme === 'dark'}
+              title={theme === 'dark' ? '밝은 모드로 전환' : '다크 모드로 전환'}
+              onClick={toggleTheme}
+            >
+              {theme === 'dark' ? <Sun size={17} strokeWidth={1.8} aria-hidden="true" /> : <Moon size={17} strokeWidth={1.8} aria-hidden="true" />}
+            </button>
+            <button
+              type="button"
+              className="top-icon-btn"
+              aria-label="튜토리얼 보기"
+              title="튜토리얼 보기"
+              onClick={() => setGuideTopic('intro')}
+            >
+              <HelpCircle size={17} strokeWidth={1.8} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="top-icon-btn top-notice-btn"
+              aria-label="알림"
+              aria-current={page === 'notice' ? 'page' : undefined}
+              title="알림"
+              onClick={() => navigate('notice')}
+            >
+              <Bell size={17} strokeWidth={1.8} aria-hidden="true" />
+            </button>
+          </div>
           <button
             type="button"
             className="top-acct-btn"

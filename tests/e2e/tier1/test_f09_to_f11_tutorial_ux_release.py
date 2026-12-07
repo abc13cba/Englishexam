@@ -237,8 +237,8 @@ class TestTier1F09Tutorial(E2ETestCase):
 class TestTier1F10CobaltUXAndCLS(E2ETestCase):
     """F-10: Final Mobile-First Cobalt UI/UX & 0px CLS (T1-F10-01..05)."""
 
-    def test_t1_f10_01_cobalt_theme_tokens_and_four_tab_header_no_sidebar(self) -> None:
-        """T1-F10-01: Cobalt palette (#3048bc/#f2f1ed/#fffefa), exact 4 header nav tabs, and zero sidebar."""
+    def test_t1_f10_01_cobalt_theme_tokens_and_header_navigation_no_sidebar(self) -> None:
+        """T1-F10-01: Cobalt palette, three study tabs, grouped utilities, and zero sidebar."""
         page = self.new_page(viewport=VIEWPORT_DESKTOP_1280)
         enter_app_as_guest(page, self.base_url)
 
@@ -248,11 +248,20 @@ class TestTier1F10CobaltUXAndCLS(E2ETestCase):
         nav.wait_for(state="visible", timeout=5000)
         nav_buttons = nav.get_by_role("button")
         labels = [nav_buttons.nth(i).inner_text().strip() for i in range(nav_buttons.count())]
+        self.assertEqual(labels, ["홈", "지문", "유형연습"])
+
+        utilities = page.get_by_role("group", name="빠른 도구")
         self.assertEqual(
-            labels,
-            ["홈", "지문", "유형연습", "알림"],
-            f"Top navigation must contain exact 4 tabs ['홈', '지문', '유형연습', '알림'], got {labels}.",
+            utilities.get_by_role("button").evaluate_all("buttons => buttons.map(button => button.getAttribute('aria-label'))"),
+            ["다크 모드", "튜토리얼 보기", "알림"],
         )
+        bell = utilities.get_by_role("button", name="알림", exact=True)
+        self.assertEqual(bell.inner_text().strip(), "")
+        self.assertEqual(bell.locator("svg").count(), 1)
+        bell.click()
+        page.get_by_role("heading", name="이번 기말 전략", exact=True).wait_for()
+        self.assertEqual(bell.get_attribute("aria-current"), "page")
+        self.assertEqual(nav.locator('[aria-current="page"]').count(), 0)
 
         sidebar_count = page.locator("aside, [role='complementary'], .sidebar").count()
         self.assertEqual(

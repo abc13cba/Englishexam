@@ -498,8 +498,11 @@ class TestTier4JourneysSyncAdminMobile(E2ETestCase):
         assert header_box is not None
         self.assertLessEqual(header_box["x"] + header_box["width"], 361.0, f"Header overflows 360px: {header_box}")
         nav_btns = page.get_by_role("navigation", name="주요 메뉴").get_by_role("button")
-        self.assertEqual(nav_btns.count(), 4, "Top header nav must have exact 4 tabs (홈/지문/유형연습/알림).")
+        self.assertEqual(nav_btns.count(), 3, "Top header nav must have three study tabs (홈/지문/유형연습).")
         assert_min_tap_targets(page, nav_btns, min_px=44.0, label="T4-08 Header Nav Tabs 360px")
+        utility_btns = page.get_by_role("group", name="빠른 도구").get_by_role("button")
+        self.assertEqual(utility_btns.count(), 3)
+        assert_min_tap_targets(page, utility_btns, min_px=44.0, label="T4-08 Header Utilities 360px")
 
         home_text = page.locator("body").inner_text()
         self.assertNotRegex(home_text, RE_LEGACY_TITLE_JUDGEMENT)
