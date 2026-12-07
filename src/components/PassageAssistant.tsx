@@ -1,6 +1,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Sparkle, X } from 'lucide-react'
+import { X } from 'lucide-react'
+import PassageSparkle from './PassageSparkle'
 import { apiClient, ApiClientError } from '../lib/apiClient'
 import {
   PASSAGE_ASSISTANT_QUESTION_LIMIT,
@@ -81,7 +82,7 @@ export default function PassageAssistant({
       <header className="passage-assistant-head">
         <div>
           <h2 id="passage-assistant-title">
-            <span className="passage-ai-icon"><Sparkle size={17} strokeWidth={1.5} fill="currentColor" aria-hidden="true" /></span>
+            <span className="passage-ai-icon"><PassageSparkle size={17} /></span>
             지문 질문
           </h2>
           <p lang="en">{title}</p>

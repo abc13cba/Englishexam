@@ -1,9 +1,10 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronRight, HelpCircle, Moon, Sparkle, Square, Sun, Volume2, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronRight, HelpCircle, Moon, Square, Sun, Volume2, X } from 'lucide-react'
 import AccountSheet from './components/AccountSheet'
 import ArrangeSlots from './components/ArrangeSlots'
 import AuthScreen from './components/AuthScreen'
 import PassageAssistant from './components/PassageAssistant'
+import PassageSparkle from './components/PassageSparkle'
 import { ScreenHelp } from './components/ScreenHelp'
 import StudyExpression from './components/StudyExpression'
 import ToastContainer, { type ToastItem, type ToastKind } from './components/Toast'
@@ -2014,7 +2015,7 @@ export default function App() {
 
         {page === 'passage' && (
           <>
-            <div className="src-row">
+            <div className={`src-row${source === '교과서' ? ' is-textbook' : ''}`}>
               <span className="tabs src-tabs" role="tablist" aria-label="출처 선택">
                 <button
                   role="tab"
@@ -2047,21 +2048,6 @@ export default function App() {
                   </button>
                 ))}
               </div>
-              {!recallMode && (
-                <button
-                  type="button"
-                  className="passage-ai-launch"
-                  aria-haspopup="dialog"
-                  onClick={() => {
-                    stopAudio()
-                    clearSelection()
-                    setAssistantPrompt({ passageId: currentPassage.id })
-                  }}
-                >
-                  <span className="passage-ai-icon"><Sparkle size={17} strokeWidth={1.5} fill="currentColor" aria-hidden="true" /></span>
-                  지문 질문
-                </button>
-              )}
             </div>
 
             <div className="phead">
@@ -2869,7 +2855,7 @@ export default function App() {
                 })
                 clearSelection()
               }}>
-                <Sparkle size={14} fill="currentColor" aria-hidden="true" /> 이 표현 질문
+                <PassageSparkle size={14} /> 이 표현 질문
               </button>
             )}
             <button type="submit" className="sel-add">
@@ -2975,7 +2961,7 @@ export default function App() {
               </button>
             </div>
           ) : (
-            <div className="dock">
+            <div className="dock reader-dock">
               <span className="dock-seg only-d" role="group" aria-label="방향">
                 <button className={layout === 'lr' ? 'on' : ''} onClick={() => updateLayout('lr')}>
                   좌우
@@ -3021,13 +3007,27 @@ export default function App() {
               >
                 {playback ? (
                   <>
-                    <Square size={12} fill="currentColor" aria-hidden="true" /> {playback.status === 'loading' ? '취소' : '정지'}
+                    <Square size={12} fill="currentColor" aria-hidden="true" /> <span>{playback.status === 'loading' ? '취소' : '정지'}</span>
                   </>
                 ) : (
                   <>
-                    <Volume2 size={15} strokeWidth={1.8} aria-hidden="true" /> 전체 듣기
+                    <Volume2 size={15} strokeWidth={1.8} aria-hidden="true" /> <span>전체 듣기</span>
                   </>
                 )}
+              </button>
+              <button
+                type="button"
+                className="passage-ai-launch"
+                aria-label="지문 질문"
+                title="지문 질문"
+                aria-haspopup="dialog"
+                onClick={() => {
+                  stopAudio()
+                  clearSelection()
+                  setAssistantPrompt({ passageId: currentPassage.id })
+                }}
+              >
+                <PassageSparkle />
               </button>
               <button className="go" onClick={toggleRecall} disabled={!sweeping && currentRecallCards.length === 0}>
                 체화

@@ -1751,10 +1751,10 @@ h2 {
 
 /* Source & passage header controls */
 .src-row {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
 }
 
 .src-tabs {
@@ -1763,33 +1763,23 @@ h2 {
 }
 
 .src-row .pick {
+  flex: 1;
   min-width: 0;
   padding: 4px 0;
 }
 
-.src-row .pick:last-child {
-  grid-column: 2 / -1;
+.dock .passage-ai-launch {
+  flex: 0 0 44px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--dock-ink) 24%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--dock-ink) 11%, transparent);
+  color: #b8caff;
 }
 
-.passage-ai-launch {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 5px 12px 5px 6px;
-  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--hair));
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--accent) 7%, var(--paper));
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.passage-ai-launch:hover {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--hair));
-  background: color-mix(in srgb, var(--accent) 13%, var(--paper));
+.dock .passage-ai-launch:hover {
+  background: color-mix(in srgb, var(--dock-ink) 20%, transparent);
+  color: #d9e3ff;
 }
 
 .passage-ai-icon {
@@ -1798,7 +1788,7 @@ h2 {
   height: 29px;
   flex: none;
   place-items: center;
-  border-radius: 9px;
+  border-radius: 50%;
   background: var(--accent-fill);
   color: var(--on);
 }
@@ -3489,23 +3479,11 @@ h2 {
   }
 
   .src-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 4px 8px;
+    gap: 4px;
   }
 
-  .src-row .src-tabs {
-    justify-self: start;
-  }
-
-  .src-row .pick,
-  .src-row .pick:last-child {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-
-  .passage-ai-launch {
-    grid-column: 2;
-    grid-row: 1;
+  .src-row:not(.is-textbook) .pick {
+    flex: 1 0 100%;
   }
 
   .pick {
@@ -3703,12 +3681,28 @@ h2 {
   }
 }
 
+@media (max-width: 380px) {
+  .reader-dock {
+    gap: 3px;
+    padding-inline: 5px;
+  }
+
+  .reader-dock button:not(.passage-ai-launch) {
+    padding-inline: 5px;
+  }
+
+  .reader-dock .sep,
+  .reader-dock .audio-button span {
+    display: none;
+  }
+}
+
 @media (max-width: 345px) {
   .dock {
     gap: 3px;
   }
 
-  .dock .audio-button svg {
+  .dock:not(.reader-dock) .audio-button svg {
     display: none;
   }
 }
