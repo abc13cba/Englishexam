@@ -1046,6 +1046,7 @@ describe('Suite B — worker/sync.ts merge & node:sqlite D1 unit tests', () => {
     const cookie = registration.headers.get('set-cookie')?.split(';')[0] ?? ''
 
     let calls = 0
+    const history = [{ question: '무엇을 준비해?', answer: '새 홍보 소책자를 준비하고 있어요.' }]
     const upstream = t.mock.method(globalThis, 'fetch', async (endpoint: string, init: RequestInit) => {
       const data = JSON.parse(init.body as string)
       assert.equal(new Headers(init.headers).get('authorization'), 'Bearer mock-luna-key')
@@ -1059,6 +1060,7 @@ describe('Suite B — worker/sync.ts merge & node:sqlite D1 unit tests', () => {
       assert.equal(input.passage.sentences[1].number, 2)
       assert.match(input.passage.sentences[1].english, /Pendington High School/)
       assert.doesNotMatch(data.input, /luna-reader|private extra/)
+      assert.deepEqual(input.followUp, input.question === '그걸 왜 만들어?' ? history : undefined)
       calls += 1
       return Response.json({ status: 'completed', output: [{ type: 'message', content: [{
         type: 'output_text', text: JSON.stringify({ points: [
@@ -1081,6 +1083,8 @@ describe('Suite B — worker/sync.ts merge & node:sqlite D1 unit tests', () => {
     assert.equal((await ask({ action: 'question', question: '무슨 내용이야?', passageId: 'missing' })).status, 404)
     assert.equal((await ask({ action: 'question', question: 'x'.repeat(401) })).status, 400)
     assert.equal((await ask({ action: 'question', question: '무슨 내용이야?', sentence: 500 })).status, 400)
+    assert.equal((await ask({ action: 'question', question: '그걸 왜 만들어?', history: Array(4).fill(history[0]) })).status, 400)
+    assert.equal((await ask({ action: 'question', question: '그걸 왜 만들어?', history: [{ ...history[0], answer: 'x'.repeat(801) }] })).status, 400)
     assert.equal(upstream.mock.callCount(), 0)
     assert.equal((await ask({ action: 'question', question: 'blocked test question' })).status, 422)
     assert.equal(calls, 0)
@@ -1092,14 +1096,19 @@ describe('Suite B — worker/sync.ts merge & node:sqlite D1 unit tests', () => {
     ] }] }
     assert.deepEqual(await answer.json(), expected)
     assert.equal(calls, 1)
+    const followUp = await ask({ action: 'question', question: '그걸 왜 만들어?', history: [
+      { ...history[0], extra: 'private extra' },
+    ] })
+    assert.equal(followUp.status, 200)
+    assert.deepEqual(await followUp.json(), expected)
     assert.deepEqual(await (await ask({ action: 'summary' })).json(), expected)
     assert.deepEqual(await (await ask({ action: 'summary' })).json(), expected)
-    assert.equal(calls, 2)
+    assert.equal(calls, 3)
 
     const attempts = await Promise.all(Array.from({ length: 8 }, () =>
       ask({ action: 'question', question: '무엇을 준비해?' })))
-    assert.equal(attempts.filter((response) => response.status === 200).length, 5)
-    assert.equal(attempts.filter((response) => response.status === 429).length, 3)
+    assert.equal(attempts.filter((response) => response.status === 200).length, 4)
+    assert.equal(attempts.filter((response) => response.status === 429).length, 4)
     assert.equal(calls, 7)
     assert.deepEqual(await (await ask({ action: 'summary' })).json(), expected)
     assert.equal(calls, 7)

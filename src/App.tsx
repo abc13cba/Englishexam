@@ -3018,8 +3018,8 @@ export default function App() {
               <button
                 type="button"
                 className="passage-ai-launch"
-                aria-label="지문 질문"
-                title="지문 질문"
+                aria-label="AI 질문"
+                title="AI 질문"
                 aria-haspopup="dialog"
                 onClick={() => {
                   stopAudio()
@@ -3037,13 +3037,13 @@ export default function App() {
         </div>
       )}
 
-      {page === 'passage' && assistantPrompt?.passageId === currentPassage.id && (
+      {page === 'passage' && !recallMode && (
         <PassageAssistant
-          key={currentPassage.id}
+          key={`${ownerId}:${currentPassage.id}`}
+          open={assistantPrompt?.passageId === currentPassage.id}
           passageId={currentPassage.id}
-          title={currentPassage.title}
           authenticated={auth.mode === 'authenticated'}
-          selection={assistantPrompt.selection}
+          selection={assistantPrompt?.selection}
           onClose={() => setAssistantPrompt(null)}
           onLogin={() => {
             setAssistantPrompt(null)

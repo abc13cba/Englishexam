@@ -721,23 +721,29 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
         )))
         calls = []
         enabled = True
+        first_answer = '새 홍보 소책자를 준비하고 있어요.'
 
         def answer(route):
             if route.request.method == 'GET':
                 route.fulfill(json={'enabled': enabled})
                 return
-            calls.append(route.request.post_data_json)
-            route.fulfill(json={'points': [{'text': '새 홍보 소책자를 준비하고 있어요.', 'evidence': [
+            payload = route.request.post_data_json
+            calls.append(payload)
+            text = '다음 학기 신입생에게 학교를 소개하려고 만들어요.' if payload.get('history') else first_answer
+            route.fulfill(json={'points': [{'text': text, 'evidence': [
                 {'sentence': 2, 'quote': 'preparing a new school promotional brochure'},
             ]}]})
 
         page.route('**/api/passage-assistant', answer)
         enter_app_as_guest(page, self.base_url)
         _open_nav_tab(page, '지문')
-        opener = page.get_by_role('button', name='지문 질문', exact=True)
+        opener = page.get_by_role('button', name='AI 질문', exact=True)
         opener.tap()
-        dialog = page.get_by_role('dialog', name='지문 질문')
-        dialog.get_by_label('어떤 부분이 궁금한가요?').fill('무엇을 준비하고 있어?')
+        dialog = page.get_by_role('dialog', name='AI 질문')
+        composer = dialog.get_by_label('AI에 질문하기')
+        dialog.get_by_role('button', name='세 줄 요약', exact=True).wait_for()
+        self.assertNotIn('OpenAI', dialog.inner_text())
+        composer.fill('무엇을 준비하고 있어?')
         dialog.get_by_role('button', name='질문 보내기', exact=True).tap()
         evidence = dialog.get_by_role('button', name=re.compile(r'^2번 문장'))
         evidence.wait_for()
@@ -750,13 +756,25 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
         assert_no_horizontal_overflow(page)
 
         opener.tap()
-        dialog.get_by_role('button', name='세 줄 요약', exact=True).tap()
-        evidence.wait_for()
-        self.assertEqual(calls[-1], {'passageId': 'mock-2026-09-18', 'action': 'summary'})
-        dialog.get_by_role('button', name='지문 질문 닫기', exact=True).tap()
+        dialog.get_by_text(first_answer, exact=True).wait_for()
+        dialog.get_by_text('무엇을 준비하고 있어?', exact=True).wait_for()
+        composer.fill('그걸 왜 만들어?')
+        composer.press('Enter')
+        dialog.get_by_text('다음 학기 신입생에게 학교를 소개하려고 만들어요.', exact=True).wait_for()
+        self.assertEqual(calls[-1], {
+            'passageId': 'mock-2026-09-18', 'action': 'question', 'question': '그걸 왜 만들어?',
+            'history': [{'question': '무엇을 준비하고 있어?', 'answer': first_answer}],
+        })
+        self.assertEqual(dialog.get_by_role('region', name='AI 답변', exact=True).count(), 2)
+        input_bounds = composer.bounding_box()
+        self.assertIsNotNone(input_bounds)
+        self.assertLessEqual(input_bounds['y'] + input_bounds['height'], VIEWPORT_MOBILE_360['height'])
+        assert_no_horizontal_overflow(page)
+
+        dialog.get_by_role('button', name='AI 질문 닫기', exact=True).tap()
         enabled = False
         opener.tap()
-        dialog.get_by_text('지문 질문을 준비하고 있어요.', exact=True).wait_for()
+        dialog.get_by_text('AI 질문을 준비하고 있어요.', exact=True).wait_for()
         self.assertEqual(len(calls), 2)
 
     def test_t2_f10_unlisted_selection_uses_bilingual_context(self) -> None:
