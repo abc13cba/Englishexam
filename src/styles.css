@@ -963,6 +963,13 @@ h2 {
   font-size: 12px;
 }
 
+.meaning-context {
+  flex-basis: 100%;
+  max-height: 5em;
+  overflow: auto;
+  color: var(--ink2);
+}
+
 .meaning-suggestions button {
   min-height: 36px;
   padding: 4px 9px;

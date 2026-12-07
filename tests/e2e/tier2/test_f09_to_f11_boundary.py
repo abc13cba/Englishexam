@@ -703,6 +703,44 @@ class TestT2F10MobileUxBoundary(E2ETestCase):
         dock.get_by_role('button', name='체화', exact=True).tap()
         self.assertEqual(active.count(), 0)
 
+    def test_t2_f10_unlisted_selection_uses_bilingual_context(self) -> None:
+        page = self.new_page(viewport=VIEWPORT_MOBILE_360, is_mobile=True, has_touch=True)
+        enter_app_as_guest(page, self.base_url)
+        _open_nav_tab(page, '지문')
+
+        def select(sentence_index: int, phrase: str) -> None:
+            body = page.locator(f'.sheet [data-sidx="{sentence_index}"] .sentence-text')
+            body.evaluate("""(body, phrase) => {
+                const text = body.firstChild;
+                const offset = text.textContent.indexOf(phrase);
+                if (offset < 0) throw new Error('Selection fixture is missing');
+                const range = document.createRange();
+                range.setStart(text, offset);
+                range.setEnd(text, offset + phrase.length);
+                const selection = window.getSelection();
+                selection.removeAllRanges();
+                selection.addRange(range);
+            }""", phrase)
+
+        suggestions = page.get_by_role('group', name='뜻 추천')
+        meaning = page.get_by_placeholder('뜻 입력 (선택)')
+        for idx, phrase, korean in (
+            (1, 'preparing', '준비하고'),
+            (2, 'new printing company', '새로운 인쇄 업체와'),
+        ):
+            select(idx, phrase)
+            suggestions.get_by_text('문맥 추천 · 지문 해석에서', exact=True).wait_for()
+            suggestions.get_by_role('button', name=korean, exact=True).tap()
+            self.assertEqual(meaning.input_value(), korean)
+            page.locator('.sel-bar').get_by_role('button', name='취소', exact=True).tap()
+
+        select(1, 'a')
+        suggestions.get_by_text('문장 해석', exact=True).wait_for()
+        self.assertIn('현재 저희는', suggestions.locator('.meaning-context').inner_text())
+        self.assertEqual(meaning.input_value(), '')
+        self.assertEqual(suggestions.get_by_role('button').count(), 0)
+        assert_no_horizontal_overflow(page)
+
     def test_t2_f10_meaning_suggestion_and_cram_leave_control_with_reader(self) -> None:
         page = self.new_page(viewport=VIEWPORT_MOBILE_360, is_mobile=True, has_touch=True)
         enter_app_as_guest(page, self.base_url)

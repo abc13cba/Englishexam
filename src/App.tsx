@@ -89,6 +89,7 @@ const PASSAGE_AUDIO: Partial<Record<string, PassageAudio>> = passageAudio
 
 type PendingSelection = {
   sentenceIndex: number
+  start: number
   phrase: string
 }
 
@@ -659,7 +660,7 @@ export default function App() {
   const [activity, setActivity] = useState<Record<string, number>>(() => readDailyActivity(ownerId))
   const [pendingSelection, setPendingSelection] = useState<PendingSelection | null>(null)
   const meaningSuggestion = pendingSelection
-    ? suggestMeanings(currentPassage, pendingSelection.sentenceIndex, pendingSelection.phrase)
+    ? suggestMeanings(currentPassage, pendingSelection.sentenceIndex, pendingSelection.phrase, pendingSelection.start)
     : null
   const [pendingMeaning, setPendingMeaning] = useState('')
   useEffect(() => { setPendingMeaning('') }, [pendingSelection])
@@ -1026,13 +1027,24 @@ export default function App() {
       if (!aEl || !fEl || aEl !== fEl) return
       const sidx = Number(aEl.dataset.sidx)
       if (Number.isNaN(sidx)) return
-      const raw = sel.toString().replace(/\s+/g, ' ').trim()
+      const range = sel.getRangeAt(0)
+      const body = aEl.querySelector('.sentence-text')
+      if (!body?.contains(range.startContainer) || !body.contains(range.endContainer)) return
+      const raw = range.toString()
       const phrase = raw.replace(/^[\s.,!?;:"'()]+|[\s.,!?;:"'()]+$/g, '')
       const sentence = currentPassage.sentences[sidx]
-      if (!sentence || phrase.length < 2 || !sentence.en.includes(phrase)) return
+      if (!sentence || !/[a-z]/i.test(phrase)) return
+      const prefix = document.createRange()
+      prefix.selectNodeContents(body)
+      prefix.setEnd(range.startContainer, range.startOffset)
+      const offset = prefix.toString().length + raw.indexOf(phrase)
+      const start = sentence.en.startsWith(phrase, offset) ? offset : sentence.en.indexOf(phrase)
+      if (start < 0) return
       setPendingTarget(recallStyle)
       setPendingSelection((prev) =>
-        prev && prev.sentenceIndex === sidx && prev.phrase === phrase ? prev : { sentenceIndex: sidx, phrase },
+        prev && prev.sentenceIndex === sidx && prev.start === start && prev.phrase === phrase
+          ? prev
+          : { sentenceIndex: sidx, phrase, start },
       )
     }
     document.addEventListener('selectionchange', onSelectionChange)
@@ -2116,7 +2128,7 @@ export default function App() {
                           >
                             <span className="n num">{idx + 1}</span>
                             {controls.shortcut}
-                            {renderPhraseParts(sentence.en, activeRecallCard?.phrase ?? '', mode, ranges)}
+                            <span className="sentence-text">{renderPhraseParts(sentence.en, activeRecallCard?.phrase ?? '', mode, ranges)}</span>
                             {isRecallSentence && activeRecallCard.meaning && (
                               <span
                                 className={`mtag ${revealed ? 'reveal' : 'is-hidden'}`}
@@ -2167,7 +2179,7 @@ export default function App() {
                           >
                             <span className="n num">{idx + 1}</span>
                             {controls.shortcut}
-                            {renderPhraseParts(sentence.en, activeRecallCard?.phrase ?? '', mode, ranges)}
+                            <span className="sentence-text">{renderPhraseParts(sentence.en, activeRecallCard?.phrase ?? '', mode, ranges)}</span>
                             {isRecallSentence && activeRecallCard.meaning && (
                               <span
                                 className={`mtag ${revealed ? 'reveal' : 'is-hidden'}`}
@@ -2818,6 +2830,9 @@ export default function App() {
             {meaningSuggestion && (
               <div className="meaning-suggestions" role="group" aria-label="뜻 추천">
                 <span>{meaningSuggestion.label}</span>
+                {meaningSuggestion.context && (
+                  <span className="meaning-context" lang="ko">{meaningSuggestion.context}</span>
+                )}
                 {meaningSuggestion.meanings.map((meaning) => (
                   <button key={meaning} type="button" onClick={() => {
                     setPendingMeaning(meaning)
