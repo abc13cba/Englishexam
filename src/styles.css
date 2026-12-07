@@ -100,6 +100,13 @@ body {
   overflow-x: clip;
 }
 
+.site-intro {
+  max-width: 42rem;
+  margin: 12vh auto 0;
+  padding: 0 20px;
+  word-break: keep-all;
+}
+
 :where(.app) button {
   cursor: pointer;
   color: inherit;
@@ -2829,6 +2836,13 @@ h2 {
 
 .auth-shell {
   max-width: 420px;
+}
+
+.auth-site-intro {
+  margin: 6px 0 0;
+  color: var(--ink2);
+  font-size: 14px;
+  word-break: keep-all;
 }
 
 .auth-banner {

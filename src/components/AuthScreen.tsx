@@ -163,7 +163,14 @@ export function AuthScreen({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-head">
-          <h3>{isFirstAdminSetup && tab === 'register' ? '초기 관리자 가입' : 'read:on 계정'}</h3>
+          <div>
+            <h3>{isFirstAdminSetup && tab === 'register' ? '초기 관리자 가입' : 'read:on 계정'}</h3>
+            {!onClose && !isFirstAdminSetup && (
+              <p className="auth-site-intro">
+                대원고 영어 내신 학습 사이트예요. 모의고사와 교과서 지문을 읽고, 빈출 유형을 풀면서 학습 기록에 맞춰 복습할 수 있어요.
+              </p>
+            )}
+          </div>
           {onClose && (
             <button type="button" className="sel-close" aria-label="닫기" onClick={onClose}>
               <X size={18} strokeWidth={1.75} aria-hidden="true" />
