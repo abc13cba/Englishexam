@@ -39,7 +39,7 @@ export const examQuestionTotal = examSamples.reduce((sum, exam) => sum + exam.qu
 export const skillQuestionCount = (skill: typeof strategySkills[number]) =>
   skill.counts.reduce<number>((sum, count) => sum + count, 0)
 export const coveredQuestionTotal = strategySkills.reduce((sum, skill) => sum + skillQuestionCount(skill), 0)
-export const coveragePercent = (count: number) => (100 * count / examQuestionTotal).toFixed(1)
+export const averageQuestions = (count: number) => Number((count / examSamples.length).toFixed(1))
 
 export function examStrategyDay(date = new Date()) {
   return strategyCalendar.format(date)

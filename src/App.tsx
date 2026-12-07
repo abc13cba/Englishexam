@@ -74,7 +74,7 @@ import {
 import type { AnkiProgress, RatingLabel, SerializedFsrsCard } from './lib/fsrsScheduler'
 import {
   CRAM_STYLES, CRAM_STYLE_DESCRIPTIONS, CRAM_STYLE_LABELS, DEFAULT_CRAM_STYLE,
-  DEFAULT_REVIEW_MODE, REVIEW_MODES, REVIEW_MODE_DESCRIPTIONS, REVIEW_MODE_LABELS,
+  DEFAULT_REVIEW_MODE, REVIEW_MODES, REVIEW_MODE_DESCRIPTIONS, REVIEW_MODE_LABELS, REVIEW_MODE_WHEN,
   type CramStyle, type ReviewMode,
 } from './lib/reviewMode'
 import { createSyncEngine } from './lib/syncEngine'
@@ -1865,37 +1865,27 @@ export default function App() {
                   </p>
                 ) : <p className="sub">오늘 분량을 마쳤어요. 지문을 골라 더 연습할 수 있어요.</p>}
               </div>
-              <div className="home-actions">
-                {canStartReview && (
-                  <button
-                    type="button"
-                    className="cta home-review"
-                    data-variant={usageEnabled ? buttonVariant : 'solid'}
-                    onClick={startHomeReview}
-                  >
-                    복습 시작 <ArrowRight size={17} aria-hidden="true" />
-                  </button>
-                )}
-                <button type="button" className="grade-cta" onClick={() => setModalTab('test')}>
-                  어휘 수준 <span className="num">{userGrade}등급</span>
-                </button>
-              </div>
             </section>
 
-            <section className="review-settings" aria-label="복습 방식">
-              <div className="review-mode-options" role="group" aria-label="복습 방식 선택">
+            <section className="review-settings" aria-labelledby="review-mode-heading">
+              <h2 id="review-mode-heading">복습 방식 선택</h2>
+              <div className="review-mode-primary" role="group" aria-label="복습 방식 선택">
                 {REVIEW_MODES.map((mode) => (
                   <button
                     key={mode}
                     type="button"
                     aria-pressed={reviewMode === mode}
+                    aria-label={REVIEW_MODE_LABELS[mode]}
+                    aria-describedby={'review-mode-hint-' + mode}
                     onClick={() => {
                       if (mode === reviewMode) return
                       setReviewMode(mode)
                       persistUiPrefs({ reviewMode: mode })
                     }}
                   >
-                    {REVIEW_MODE_LABELS[mode]}
+                    <span className="review-mode-name">{REVIEW_MODE_LABELS[mode]}</span>
+                    <span className="review-mode-hint" id={'review-mode-hint-' + mode}>{REVIEW_MODE_WHEN[mode]}</span>
+                    {reviewMode === mode && <Check className="review-mode-check" size={14} aria-hidden="true" />}
                   </button>
                 ))}
               </div>
@@ -1923,7 +1913,24 @@ export default function App() {
                   <p>{CRAM_STYLE_DESCRIPTIONS[cramStyle]}</p>
                 </div>
               )}
-              <p>{REVIEW_MODE_DESCRIPTIONS[reviewMode]}</p>
+              <div className="review-settings-foot">
+                <p>{REVIEW_MODE_DESCRIPTIONS[reviewMode]}</p>
+                <div className="home-actions">
+                  {canStartReview && (
+                    <button
+                      type="button"
+                      className="cta home-review"
+                      data-variant={usageEnabled ? buttonVariant : 'solid'}
+                      onClick={startHomeReview}
+                    >
+                      복습 시작 <ArrowRight size={17} aria-hidden="true" />
+                    </button>
+                  )}
+                  <button type="button" className="grade-cta" onClick={() => setModalTab('test')}>
+                    어휘 수준 <span className="num">{userGrade}등급</span>
+                  </button>
+                </div>
+              </div>
             </section>
 
             <div className="bento">

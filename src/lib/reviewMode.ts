@@ -31,6 +31,12 @@ export const REVIEW_MODE_LABELS: Record<ReviewMode, string> = {
   steady: '장기 학습',
 }
 
+export const REVIEW_MODE_WHEN: Record<ReviewMode, string> = {
+  cram: '시험이 코앞일 때',
+  exam: '시험 범위를 공부할 때',
+  steady: '평소에 꾸준히 공부할 때',
+}
+
 export const REVIEW_MODE_DESCRIPTIONS: Record<ReviewMode, string> = {
   cram: '시험 직전 연습은 학습 횟수에만 기록해요.',
   exam: '표현과 지문을 더 자주 다시 봐요. 다음 복습은 14일 안에 돌아와요.',

@@ -1686,9 +1686,86 @@ h2 {
 }
 
 .review-settings {
+  display: grid;
+  gap: 12px;
   margin: 0;
-  padding-block-start: 8px;
-  border-top: 1px solid var(--hair);
+  padding: 14px 16px;
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-panel);
+  background: var(--paper);
+}
+
+.review-settings > h2 {
+  font-size: 16px;
+  letter-spacing: 0;
+}
+
+.review-mode-primary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.review-mode-primary button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 3px;
+  min-width: 0;
+  min-height: 76px;
+  padding: 13px 10px 8px;
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  color: var(--ink);
+  text-align: left;
+}
+
+.review-mode-primary button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+
+.review-mode-primary button:hover {
+  border-color: var(--accent);
+}
+
+.review-mode-name {
+  font-size: 14px;
+  font-weight: 700;
+  word-break: keep-all;
+}
+
+.review-mode-primary button[aria-pressed="true"] .review-mode-name,
+.review-mode-check {
+  color: var(--accent);
+}
+
+.review-mode-check {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+}
+
+.review-mode-hint {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+  word-break: keep-all;
+}
+
+.review-settings-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.review-settings-foot p {
+  flex: 1 1 250px;
 }
 
 .review-mode-options {
@@ -4060,6 +4137,12 @@ h2 {
   margin-top: 0;
 }
 
+.exam-strategy .exam-strategy-device {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .exam-strategy h2 {
   font-size: 16px;
   letter-spacing: 0;
@@ -4091,11 +4174,6 @@ h2 {
   color: var(--accent);
   font-size: 36px;
   line-height: 1.25;
-}
-
-.exam-strategy-number span {
-  color: var(--accent);
-  font-weight: 650;
 }
 
 .exam-strategy-skills {
@@ -4132,11 +4210,6 @@ h2 {
 .exam-strategy-metric strong {
   color: var(--ink);
   font-size: 14px;
-}
-
-.exam-strategy-metric strong span {
-  margin-inline-start: 3px;
-  color: var(--accent);
 }
 
 .exam-strategy-actions,
@@ -4183,6 +4256,14 @@ h2 {
 }
 
 @media (max-width: 640px) {
+  .review-settings {
+    padding: 12px;
+  }
+
+  .review-mode-primary button {
+    padding-inline: 7px;
+  }
+
   .guide-dialog {
     inset: auto 0 0;
     width: 100%;

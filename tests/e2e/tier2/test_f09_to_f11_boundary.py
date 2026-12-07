@@ -273,6 +273,8 @@ class TestT2F09TutorialBoundary(E2ETestCase):
         page.get_by_role('button', name='지문 사용법', exact=True).click()
         dlg.get_by_role('heading', name='지문의 전체 뜻부터 잡아요').wait_for()
         self.assertIn('전체 듣기로 열린 지문을 처음부터', dlg.inner_text())
+        self.assertIn('별 버튼의 AI 질문', dlg.inner_text())
+        self.assertIn('원문 근거로 이동', dlg.inner_text())
         dlg.get_by_role('button', name='튜토리얼 닫기', exact=True).click()
 
         dock = page.locator('.dock')
@@ -300,8 +302,11 @@ class TestT2F09TutorialBoundary(E2ETestCase):
         reminder = page.get_by_role('dialog', name='이번 기말 전략을 확인하세요')
         reminder.get_by_role('button', name='바로 보러가기').click()
         page.get_by_role('heading', name='이번 기말 전략', exact=True).wait_for()
-        self.assertIn('81/87', page.locator('main').inner_text())
-        self.assertIn('93.1%', page.locator('main').inner_text())
+        strategy = page.locator('main')
+        self.assertIn('고2 기출 4회', strategy.inner_text())
+        self.assertRegex(strategy.inner_text(), r'한 시험 평균\s+20\.3\s*문항')
+        self.assertIn('9.5문항', strategy.inner_text())
+        self.assertIn('태블릿 화면을 권장', strategy.inner_text())
         assert_no_horizontal_overflow(page)
 
         page.reload()
