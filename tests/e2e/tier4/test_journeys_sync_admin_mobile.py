@@ -32,7 +32,7 @@ from tests.e2e.tier3 import (
     answer_title_claim_question,
     api_client_from_page,
     assert_recall_cls_zero,
-    complete_tutorial_5_steps,
+    complete_tutorial,
     complete_vocab_transform_once,
     enter_recall_mode,
     exit_recall_mode,
@@ -488,7 +488,7 @@ class TestTier4JourneysSyncAdminMobile(E2ETestCase):
         # Complete first-visit tutorial on 360x740
         tut_dlg = wait_for_tutorial_dialog(page, timeout_ms=5000)
         assert_no_horizontal_overflow(page, label="T4-08 Initial Tutorial 360px")
-        complete_tutorial_5_steps(page, dialog=tut_dlg)
+        complete_tutorial(page, dialog=tut_dlg)
 
         # 1) Home at 360x740
         assert_viewport_health(page, label="T4-08 Home 360px")
@@ -498,7 +498,7 @@ class TestTier4JourneysSyncAdminMobile(E2ETestCase):
         assert header_box is not None
         self.assertLessEqual(header_box["x"] + header_box["width"], 361.0, f"Header overflows 360px: {header_box}")
         nav_btns = page.get_by_role("navigation", name="주요 메뉴").get_by_role("button")
-        self.assertEqual(nav_btns.count(), 3, "Top header nav must have exact 3 tabs (홈/지문/유형연습).")
+        self.assertEqual(nav_btns.count(), 4, "Top header nav must have exact 4 tabs (홈/지문/유형연습/알림).")
         assert_min_tap_targets(page, nav_btns, min_px=44.0, label="T4-08 Header Nav Tabs 360px")
 
         home_text = page.locator("body").inner_text()
@@ -601,7 +601,7 @@ class TestTier4JourneysSyncAdminMobile(E2ETestCase):
 
         # 9) Tutorial Replay from Header '?' at 360x740
         replay_dlg = open_tutorial_from_header(page, timeout_ms=5000)
-        self.assertRegex(replay_dlg.inner_text(), r"1\s*/\s*5", "Header '?' tutorial replay must open at Step 1 / 5.")
+        self.assertRegex(replay_dlg.inner_text(), r"1\s*/\s*9", "Header '?' tutorial replay must open at Step 1 / 9.")
         assert_viewport_health(page, label="T4-08 Tutorial Replay 360px")
         assert_min_tap_targets(
             page,

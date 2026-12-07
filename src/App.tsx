@@ -6,6 +6,9 @@ import AuthScreen from './components/AuthScreen'
 import PassageAssistant from './components/PassageAssistant'
 import PassageSparkle from './components/PassageSparkle'
 import { ScreenHelp } from './components/ScreenHelp'
+import ExamStrategy, { ExamStrategyReminder } from './components/ExamStrategy'
+import { dismissExamStrategyToday, examStrategyDismissedToday } from './lib/examStrategy'
+import { StudyGuideContext, type GuideTopic } from './lib/studyGuide'
 import StudyExpression from './components/StudyExpression'
 import ToastContainer, { type ToastItem, type ToastKind } from './components/Toast'
 import TutorialModal, { CURRENT_TUTORIAL_VERSION } from './components/TutorialModal'
@@ -80,7 +83,7 @@ import { readReviewButtonVariant, readUsageEnabled, recordUsage, writeUsageEnabl
 import { usePassageAudio, type PassageAudio } from './lib/usePassageAudio'
 import type { Passage, SourceType, VocabGrade } from './types'
 
-type Page = 'home' | 'passage' | 'practice'
+type Page = 'home' | 'passage' | 'practice' | 'notice'
 type SheetLayout = 'lr' | 'tb'
 type SheetGrouping = 'paired' | 'separate'
 type PracticeTab = 'arr' | 'ttl' | 'voc'
@@ -509,8 +512,10 @@ export default function App() {
   const [entryChoiceMade, setEntryChoiceMade] = useState(() => readTutorialSeenVersion('local') > 0)
   const [authScreenOpen, setAuthScreenOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
-  const [tutorialOpen, setTutorialOpen] = useState(false)
+  const [guideTopic, setGuideTopic] = useState<GuideTopic | null>(null)
+  const tutorialOpen = guideTopic !== null
   const [tutorialSeenVersion, setTutorialSeenVersion] = useState<number>(() => readTutorialSeenVersion(ownerId))
+  const [strategyReminderDismissed, setStrategyReminderDismissed] = useState(examStrategyDismissedToday)
   const [toasts, setToasts] = useState<ToastItem[]>([])
   const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
   const showEntryAuth = auth.mode === 'guest' && !auth.isOffline && !entryChoiceMade
@@ -870,30 +875,26 @@ export default function App() {
     }
   }, [auth.mode, auth.user, rehydrateOwnerState])
 
-  // Auto-open tutorial once on first visit when auth finishes loading
+  const readyForEntryGuidance = auth.mode !== 'loading' && !showAuthScreen && !accountOpen && modalTab === null
+    && (auth.mode !== 'authenticated' || !auth.user || syncedUserId === auth.user.id)
+
   useEffect(() => {
-    if (
-      auth.mode === 'loading' ||
-      showAuthScreen ||
-      accountOpen ||
-      modalTab !== null ||
-      (auth.mode === 'authenticated' && auth.user && syncedUserId !== auth.user.id)
-    ) {
-      return
+    if (readyForEntryGuidance && page !== 'notice' && tutorialSeenVersion < CURRENT_TUTORIAL_VERSION) {
+      setGuideTopic((current) => current ?? 'intro')
     }
-    if (tutorialSeenVersion < CURRENT_TUTORIAL_VERSION) {
-      setTutorialOpen(true)
-    }
-  }, [auth.mode, auth.user, showAuthScreen, accountOpen, modalTab, syncedUserId, tutorialSeenVersion])
+  }, [page, readyForEntryGuidance, tutorialSeenVersion])
+
+  const showStrategyReminder = readyForEntryGuidance && !tutorialOpen && page !== 'notice'
+    && tutorialSeenVersion >= CURRENT_TUTORIAL_VERSION && !strategyReminderDismissed
 
   const closeTutorial = useCallback(() => {
-    setTutorialOpen(false)
-    if (tutorialSeenVersion < CURRENT_TUTORIAL_VERSION) {
+    setGuideTopic(null)
+    if (guideTopic === 'intro' && tutorialSeenVersion < CURRENT_TUTORIAL_VERSION) {
       writeTutorialSeenVersion(CURRENT_TUTORIAL_VERSION, ownerId)
       setTutorialSeenVersion(CURRENT_TUTORIAL_VERSION)
       scheduleSyncForOwner(ownerId)
     }
-  }, [ownerId, scheduleSyncForOwner, tutorialSeenVersion])
+  }, [guideTopic, ownerId, scheduleSyncForOwner, tutorialSeenVersion])
 
   const handleAuthenticated = useCallback(
     (result: { user: AuthUser; isRegister?: boolean; isFirstAdmin?: boolean }) => {
@@ -1157,6 +1158,7 @@ export default function App() {
   }, [changeSource, clearSelection, persistUiPrefs, source, stopAudio])
 
   const navigate = (nextPage: Page) => {
+    if (nextPage === 'notice') setStrategyReminderDismissed(true)
     setSweep(null)
     stopAudio()
     clearSelection()
@@ -1444,7 +1446,7 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
       if (event.code === 'Space') {
-        if (event.target instanceof HTMLElement && event.target.closest('summary')) return
+        if (event.target instanceof HTMLElement && event.target.closest('button, summary, [role="button"]')) return
         event.preventDefault()
         setRevealed(true)
       } else if (event.code === 'Escape') {
@@ -1779,7 +1781,16 @@ export default function App() {
     requestAnimationFrame(() => jumpToPractice('practice-question'))
   }
 
+  function openExamStrategy() {
+    closeTutorial()
+    setModalTab(null)
+    setAccountOpen(false)
+    setAuthScreenOpen(false)
+    navigate('notice')
+  }
+
   return (
+    <StudyGuideContext.Provider value={setGuideTopic}>
     <div className="app">
       <header className="top" inert={auth.mode === 'loading' || showAuthScreen}>
         <button className="logo" onClick={() => navigate('home')}>
@@ -1795,6 +1806,9 @@ export default function App() {
           </button>
           <button className={page === 'practice' ? 'on' : ''} aria-current={page === 'practice' ? 'page' : undefined} onClick={() => navigate('practice')}>
             유형연습
+          </button>
+          <button className={page === 'notice' ? 'on' : ''} aria-current={page === 'notice' ? 'page' : undefined} onClick={() => navigate('notice')}>
+            알림
           </button>
         </nav>
         <div className="top-actions">
@@ -1813,7 +1827,7 @@ export default function App() {
             className="top-icon-btn"
             aria-label="튜토리얼 보기"
             title="튜토리얼 보기"
-            onClick={() => setTutorialOpen(true)}
+            onClick={() => setGuideTopic('intro')}
           >
             <HelpCircle size={16} strokeWidth={1.8} aria-hidden="true" />
           </button>
@@ -1835,6 +1849,7 @@ export default function App() {
       </header>
 
       <main className={`main main-${page}`} inert={auth.mode === 'loading' || showAuthScreen}>
+        {page === 'notice' && <ExamStrategy onRead={() => navigate('passage')} onPractice={() => navigate('practice')} />}
         {page === 'home' && (
           <>
             <section className="home-head" aria-labelledby="home-review-heading">
@@ -3117,15 +3132,26 @@ export default function App() {
           }}
           onOpenTutorial={() => {
             setAccountOpen(false)
-            setTutorialOpen(true)
+            setGuideTopic('intro')
           }}
           onNotify={pushToast}
         />
       )}
 
-      {tutorialOpen && <TutorialModal onComplete={closeTutorial} onSkip={closeTutorial} />}
+      {guideTopic && (
+        <TutorialModal key={guideTopic} initialTopic={guideTopic} onComplete={closeTutorial} onSkip={closeTutorial}
+          onOpenStrategy={openExamStrategy} />
+      )}
+      {showStrategyReminder && (
+        <ExamStrategyReminder onOpen={openExamStrategy} onDismiss={() => setStrategyReminderDismissed(true)}
+          onDismissToday={() => {
+            dismissExamStrategyToday()
+            setStrategyReminderDismissed(true)
+          }} />
+      )}
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
+    </StudyGuideContext.Provider>
   )
 }

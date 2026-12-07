@@ -1023,7 +1023,7 @@ def dismiss_tutorial_if_open(page: Page, timeout_ms: int = 1500) -> bool:
 
 
 def _main_nav_locator(page: Page) -> Locator:
-    return page.locator("header:not([inert])").get_by_role("navigation", name="주요 메뉴")
+    return page.locator('header:not([inert]) nav[aria-label="주요 메뉴"]')
 
 
 def enter_app_as_guest(

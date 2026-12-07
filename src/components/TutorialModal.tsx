@@ -1,236 +1,312 @@
-import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, X } from 'lucide-react'
-import accountImage from '../assets/tutorial/account.png'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowRight, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import arrangeImage from '../assets/tutorial/arrange.png'
 import practiceImage from '../assets/tutorial/practice.png'
 import readingImage from '../assets/tutorial/reading.png'
 import recallImage from '../assets/tutorial/recall.png'
 import recallRatingImage from '../assets/tutorial/recall-rating.png'
-import { PRACTICE_OVERVIEW, RECALL_OVERVIEW } from './ScreenHelp'
+import homeImage from '../assets/tutorial/guide-home.png'
+import readerDockImage from '../assets/tutorial/guide-reading-dock.png'
+import expressionsImage from '../assets/tutorial/guide-expressions.png'
+import levelImage from '../assets/tutorial/guide-level.png'
+import titleImage from '../assets/tutorial/guide-title.png'
+import vocabImage from '../assets/tutorial/guide-vocab.png'
+import { guideHelp } from './ScreenHelp'
+import { guideChapters, type GuideChapter, type GuideTopic } from '../lib/studyGuide'
 
-export const CURRENT_TUTORIAL_VERSION = 1
+export const CURRENT_TUTORIAL_VERSION = 2
 
-export interface TutorialModalProps {
-  onComplete: () => void
-  onSkip: () => void
-}
-
-interface TutorialVisual {
+type Marker = readonly [x: number, y: number, instruction: string]
+type Visual = {
   image: string
   height: number
-  annotations: { x: number; y: number; label: string }[]
-  showMoveArrow?: boolean
+  alt: string
+  markers: readonly Marker[]
+  moveArrow?: boolean
 }
-
-interface TutorialStep extends TutorialVisual {
+type Lesson = {
+  tab: string
   title: string
-  overview?: string
-  followup?: TutorialVisual
+  lead?: string
+  types?: string
+  visuals?: Visual[]
+  detail?: string
 }
 
-const STEPS: TutorialStep[] = [
-  {
-    title: '지문 골라 읽기',
-    image: readingImage,
-    height: 535,
-    annotations: [
-      { x: 43.8, y: 2.8, label: '지문 탭 열기' },
-      { x: 19, y: 14, label: '모의고사 또는 교과서' },
-      { x: 16.1, y: 24.1, label: '지문 번호 고르기' },
-      { x: 41.2, y: 55, label: '표현 표시를 켜고 밑줄을 눌러 뜻 보기' },
-      { x: 59.6, y: 55, label: '문장 듣기를 켠 뒤 영어 문장 누르기' },
+const lessons: Record<GuideChapter, Lesson> = {
+  intro: {
+    tab: '소개', title: '기출부터 골라서, 다시 나올 것부터',
+    lead: '대원고 기출을 바탕으로 만든 내신 영어 공부 순서예요. 시험범위 지문과 자주 나오는 문제를 휴대폰에서 익히고 복습할 수 있어요.',
+  },
+  home: {
+    tab: '홈', title: '시험까지 남은 시간부터 정해요',
+    lead: '홈에서 복습 방식을 먼저 고르세요. 처음이라면 시험 대비부터 시작하면 돼요.',
+    visuals: [{ image: homeImage, height: 204, alt: '홈의 복습 방식 선택과 복습 시작 버튼', markers: [
+      [38.2, 54.2, '시험 직전 · 시간이 얼마 안 남았으면 한 지문 집중이나 범위 훑기를 고르세요. 훑기는 지문별로 한 바퀴 돈 뒤 헷갈린 표현을 다시 봐요.'],
+      [28.6, 21.4, '복습 시작을 누르면 오늘 볼 표현이 열려요. 시험범위 내용을 처음부터 익히려면 상단 지문으로, 빈출 문제를 풀려면 유형연습으로 가세요.'],
+    ] }],
+    detail: '시험 대비는 다시 볼 간격을 짧게 잡아요. 장기 학습은 잘 기억한 항목의 간격을 더 길게 잡아요. 시험 직전에 푼 기록은 학습 횟수에 쌓여요.',
+  },
+  passage: {
+    tab: '지문 읽기', title: '지문의 전체 뜻부터 잡아요',
+    lead: '영어 원문과 한글 해석을 함께 보고, 각 문장이 앞뒤 내용과 어떻게 이어지는지 읽어 보세요.',
+    types: '내용 일치 · 흐름과 무관한 문장 · 구·문장 빈칸 · 지칭 대상 · 이어질 내용 추론',
+    visuals: [
+      { image: readingImage, height: 535, alt: '지문 출처와 번호를 고르고 문장 듣기를 켜는 화면', markers: [
+        [19, 14, '모의고사나 교과서를 고르세요.'],
+        [16.1, 24.1, '시험범위 지문 번호나 교과서 단원을 고르면 영어와 해석을 볼 수 있어요.'],
+        [59.6, 55, '문장 듣기를 켜고 영어 문장을 누르면 그 문장만 재생돼요.'],
+      ] },
+      { image: readerDockImage, height: 121, alt: '지문 아래 좌우·상하, 문장별·전체, 번호 및 전체 듣기 버튼', markers: [
+        [16.8, 55.4, '좌우·상하로 영어와 한글 해석의 위치를 바꿔요.'],
+        [30.6, 55.4, '문장별·전체로 한 문장씩 볼지, 지문을 한꺼번에 볼지 정해요.'],
+        [42.9, 55.4, '번호로 문장 번호를 표시하거나 숨겨요.'],
+        [67.3, 55.4, '전체 듣기로 열린 지문을 처음부터 들어요.'],
+      ] },
     ],
   },
-  {
-    title: '뜻과 빈칸 복습하기',
-    image: recallImage,
-    height: 125,
-    overview: RECALL_OVERVIEW,
-    annotations: [
-      { x: 26.7, y: 56.8, label: '체화에서 해석 또는 빈칸' },
-      { x: 55.6, y: 56.8, label: '떠올린 뒤 정답 보기' },
-    ],
-    followup: {
-      image: recallRatingImage,
-      height: 93,
-      annotations: [
-        { x: 28.9, y: 41.9, label: '떠오르지 않았으면 다시' },
-        { x: 65.7, y: 41.9, label: '곧바로 떠올랐으면 쉬움' },
-      ],
-    },
-  },
-  {
-    title: '유형연습으로 지문 다시 풀기',
-    overview: PRACTICE_OVERVIEW,
-    image: practiceImage,
-    height: 373,
-    annotations: [
-      { x: 58.4, y: 4, label: '유형연습 탭 열기' },
-      { x: 33.4, y: 35.1, label: '풀고 싶은 유형 고르기' },
+  expressions: {
+    tab: '표현', title: '내 수준에 맞는 표현을 골라 봐요',
+    lead: '설정한 등급까지의 표현과 선생님 필기, 내가 추가한 표현이 체화 목록에 들어가요.',
+    types: '본문 표현 그대로 나온 어휘 오류와 단어 빈칸 · 문맥 속 단어 뜻 · 뜻이 같은 표현',
+    visuals: [
+      { image: expressionsImage, height: 387, alt: '어휘 등급과 표현 표시 버튼, 밑줄 친 본문 표현', markers: [
+        [73.7, 11.2, '지문 상단의 등급 버튼을 누르면 수준 테스트가 열려요. 어휘 목록에서는 등급을 직접 바꿀 수 있어요.'],
+        [41.2, 11.2, '표현 표시를 켜면 체화 목록에 있는 표현에 밑줄이 생겨요.'],
+        [38.3, 83.3, '밑줄 친 표현을 누르면 그 자리에서 한글 뜻을 볼 수 있어요.'],
+      ] },
+      { image: levelImage, height: 295, alt: '수준 테스트의 뜻 선택 화면', markers: [
+        [94.4, 11.3, '수준 테스트 탭을 열면 영어 표현이 하나씩 나와요.'],
+        [94.4, 77.3, '뜻을 고르고, 모르면 모름으로 넘어가세요. 마지막에 추천 등급을 적용해요.'],
+      ] },
     ],
   },
-  {
-    title: '문장 순서 바꾸기',
-    image: arrangeImage,
-    height: 199,
-    showMoveArrow: true,
-    annotations: [
-      { x: 90.3, y: 67.2, label: '손잡이 길게 누르기' },
-      { x: 90.3, y: 32.1, label: '원하는 위치에 놓기' },
+  recall: {
+    tab: '체화', title: '뜻과 빈칸을 떠올려 본 뒤 평가해요',
+    lead: '읽기 화면 아래 체화를 누르면 공부할 표현이 하나씩 나와요.',
+    visuals: [
+      { image: readerDockImage, height: 121, alt: '지문 하단의 체화 진입 버튼', markers: [
+        [91.9, 55.4, '체화를 눌러 이 지문의 표현 복습을 시작하세요.'],
+      ] },
+      { image: recallImage, height: 125, alt: '체화에서 복습 방식 전환과 정답 보기', markers: [
+        [26.7, 56.8, '해석은 표현의 뜻을, 빈칸은 문장 속 영어 표현을 머릿속으로 떠올려요.'],
+        [55.6, 56.8, '떠올린 뒤 정답 보기를 눌러 확인해요.'],
+      ] },
+      { image: recallRatingImage, height: 93, alt: '정답을 본 뒤 고르는 체화 평가 버튼', markers: [
+        [28.9, 41.9, '기억나지 않으면 다시, 많이 망설였으면 어려움을 눌러요.'],
+        [65.7, 41.9, '생각해서 맞혔으면 보통, 바로 떠올랐으면 쉬움을 눌러요.'],
+      ] },
     ],
+    detail: '평가한 기록으로 다음 복습 시점을 정해요. 헷갈린 표현은 더 일찍, 잘 기억한 표현은 나중에 다시 나와요. 홈의 복습 시작을 누르면 다시 볼 차례부터 이어져요.',
   },
-  {
-    title: '다른 기기에서 이어서 공부하기',
-    image: accountImage,
-    height: 679,
-    annotations: [
-      { x: 94.4, y: 14.6, label: '로그인 메뉴에서 회원가입' },
-      { x: 94.4, y: 26.7, label: '아이디 정하기' },
-      { x: 94.4, y: 60.2, label: '비밀번호 입력' },
-      { x: 94.4, y: 69.6, label: '회원가입 누르기' },
+  arr: {
+    tab: '무작위 배열', title: '흐름을 떠올리며 문장을 배치해요',
+    lead: '유형연습에서 모의고사 또는 교과서를 고르고, 전체를 돌거나 특정 지문을 골라 반복할 수 있어요.',
+    types: '문장 순서 · 문장 삽입',
+    visuals: [
+      { image: practiceImage, height: 373, alt: '유형연습과 무작위 배열을 선택하는 화면', markers: [
+        [58.4, 4, '유형연습을 열고 출처와 공부할 범위를 골라요.'],
+        [33.4, 35.1, '무작위 배열을 고르세요. 도움이 필요하면 문장을 놓기 전에 첫 문장 고정을 켜요.'],
+      ] },
+      { image: arrangeImage, height: 199, alt: '놓은 문장을 손잡이로 옮기는 화면', moveArrow: true, markers: [
+        [90.3, 67.2, '아래에서 문장을 누르면 순서에 들어가요. 이미 놓은 문장을 다시 누르면 뺄 수 있어요.'],
+        [90.3, 32.1, '놓은 문장을 옮길 때는 손잡이를 길게 눌러 원하는 위치에 놓아요. 모두 배치한 뒤 채점하기를 누르세요.'],
+      ] },
     ],
+    detail: '채점 후 정답 순서를 비교하고, 다시 섞어 같은 지문을 풀어 보세요. 전체에서 다음 문제로 가면 다른 지문을 풀어요. 틀렸던 지문은 시간이 지나 복습으로 다시 나올 수 있어요.',
   },
-]
+  ttl: {
+    tab: '제목·주장', title: '비슷한 선택지에서 글의 핵심을 골라요',
+    lead: '유형연습 → 제목·주장을 고른 뒤, 영어 또는 한글로 선택지 언어를 정해요. 제목, 주장, 요지 중 무엇을 묻는지 먼저 확인하세요.',
+    types: '제목 · 주장 · 요지',
+    visuals: [{ image: titleImage, height: 244, alt: '제목·주장 문제의 선택지 화면', markers: [
+      [91.3, 40, '지문에서 반복되는 대상과 글쓴이가 말하려는 한 가지를 떠올리고, 가장 잘 담은 선택지를 고르세요.'],
+      [91.3, 66.1, '선택하는 즉시 채점해요. 비슷해 보인 오답이 왜 틀렸는지 각 선택지의 해설을 비교하세요.'],
+    ] }],
+    detail: '길게 읽을 때는 하단 지문으로·선택지로 버튼으로 오갈 수 있어요. 해설을 읽은 뒤 다음 문제를 누르세요. 같은 지문도 다음 복습에서 질문과 선택지가 달라질 수 있어요.',
+  },
+  voc: {
+    tab: '어휘 변형', title: '문맥에 어긋나는 표현만 골라요',
+    lead: '유형연습 → 어휘 변형에서 지문을 읽어요. 원문과 다른 단어가 들어가 있어도 뜻이 자연스러우면 그대로 두세요.',
+    types: '바뀐 단어의 어휘 오류 · 변형된 본문·요약문 단어 빈칸',
+    visuals: [{ image: vocabImage, height: 453, alt: '문맥과 어울리지 않는 표현을 고르고 채점하는 화면', markers: [
+      [73.1, 11.5, '표시된 표현 중 문맥과 맞지 않는 것만 누르세요. 한 번 더 누르면 선택을 취소해요.'],
+      [95.1, 90.5, '선택한 표현 채점을 누르세요. 모두 자연스러우면 모두 맞음으로 채점을 누르면 돼요.'],
+    ] }],
+    detail: '채점 뒤 놓친 표현과 잘못 고른 표현을 원문 뜻과 비교하세요. 같은 지문 새 변형을 누르면 바뀐 표현으로 다시 연습할 수 있어요. 전체에서 틀린 지문은 더 일찍 복습에 돌아와요.',
+  },
+  strategy: {
+    tab: '기말 전략', title: '이번 기말에 무엇부터 할지 정해요',
+    lead: '알림 탭에서 지문 읽기와 유형연습이 기출의 어떤 문항에 연결되는지 확인하세요. 시간이 부족하면 어디에 시간을 먼저 쓸지도 정리해 뒀어요.',
+  },
+}
 
-function TutorialFigure({ visual, label, offset = 0 }: { visual: TutorialVisual; label: string; offset?: number }) {
+function TutorialFigure({ visual, start }: { visual: Visual; start: number }) {
   return (
-    <div className="tut-visual">
-      <img src={visual.image} width={390} height={visual.height} alt={label} />
-      {visual.showMoveArrow && <span className="tut-move-arrow" aria-hidden="true" />}
-      {visual.annotations.map(({ x, y, label }, index) => (
-        <span key={label} className="tut-marker num" style={{ left: `${x}%`, top: `${y}%` }} aria-hidden="true">
-          {offset + index + 1}
-        </span>
-      ))}
-    </div>
+    <figure className="tut-figure">
+      <div className="tut-visual">
+        <img src={visual.image} width={390} height={visual.height} alt={visual.alt} />
+        {visual.moveArrow && <span className="tut-move-arrow" aria-hidden="true" />}
+        {visual.markers.map(([x, y, instruction], idx) => (
+          <span key={instruction} className="tut-marker num" style={{ left: `${x}%`, top: `${y}%` }} aria-hidden="true">
+            {start + idx}
+          </span>
+        ))}
+      </div>
+      <figcaption>
+        <ol className="tut-actions" start={start}>
+          {visual.markers.map(([, , instruction]) => <li key={instruction}>{instruction}</li>)}
+        </ol>
+      </figcaption>
+    </figure>
   )
 }
 
-export function TutorialModal({ onComplete, onSkip }: TutorialModalProps) {
-  const [stepIndex, setStepIndex] = useState(0)
-  const boxRef = useRef<HTMLDivElement | null>(null)
-  const bodyRef = useRef<HTMLDivElement | null>(null)
-  const step = STEPS[stepIndex]
-  const annotations = [...step.annotations, ...(step.followup?.annotations ?? [])]
-  const isFirst = stepIndex === 0
-  const isLast = stepIndex === STEPS.length - 1
+function isChapter(topic: GuideTopic): topic is GuideChapter {
+  return guideChapters.some((chapter) => chapter === topic)
+}
 
-  useEffect(() => {
-    if (bodyRef.current) bodyRef.current.scrollTop = 0
-  }, [stepIndex])
+export default function TutorialModal({
+  initialTopic, onComplete, onSkip, onOpenStrategy,
+}: {
+  initialTopic: GuideTopic
+  onComplete: () => void
+  onSkip: () => void
+  onOpenStrategy: () => void
+}) {
+  const [topic, setTopic] = useState(initialTopic)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const tabs = useRef<HTMLDivElement>(null)
+  const chapter = isChapter(topic) ? topic : null
+  const index = chapter ? guideChapters.indexOf(chapter) : -1
+  const lesson = chapter ? lessons[chapter] : null
+  const extra = !isChapter(topic) ? guideHelp[topic] : null
+  const lastPage = index === guideChapters.length - 1
+  const chapterHelp = chapter && chapter in guideHelp ? guideHelp[chapter as keyof typeof guideHelp] : null
 
-  useEffect(() => {
-    for (const source of STEPS.slice(1).flatMap((step) => step.followup ? [step.image, step.followup.image] : [step.image])) {
-      const image = new Image()
-      image.src = source
-    }
+  useLayoutEffect(() => {
+    const el = dialog.current
+    if (el && !el.open) el.showModal()
+    return () => el?.close()
   }, [])
 
   useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null
-    boxRef.current?.focus()
-    return () => {
-      prev?.focus()
-    }
-  }, [])
+    if (body.current) body.current.scrollTop = 0
+    tabs.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [topic])
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        onSkip()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onSkip])
-
+  const visuals = lesson?.visuals ?? []
   return (
-    <div
-      className="modal-backdrop tut-backdrop"
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialog}
+      className="guide-dialog"
       aria-label="read:on 사용 가이드"
-      onClick={onSkip}
+      onKeyDown={(event) => { if (event.key === 'Escape') event.stopPropagation() }}
+      onCancel={(event) => { event.preventDefault(); onSkip() }}
+      onClick={(event) => { if (event.target === event.currentTarget) onSkip() }}
     >
-      <div
-        ref={boxRef}
-        tabIndex={-1}
-        className="modal-box tut-box"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="modal-box tut-box">
         <div className="modal-head">
           <div>
-            <span className="tut-step-meta num">{stepIndex + 1} / {STEPS.length}</span>
-            <h3>{step.title}</h3>
+            {chapter && <span className="tut-step-meta num">{index + 1} / {guideChapters.length}</span>}
+            <h3 id="guide-heading">{lesson?.title ?? extra?.title}</h3>
           </div>
           <button type="button" className="sel-close" aria-label="튜토리얼 닫기" onClick={onSkip}>
-            <X size={18} strokeWidth={1.75} aria-hidden="true" />
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
 
-        <div className="modal-body" ref={bodyRef}>
-          {step.overview && <p className="tut-overview">{step.overview}</p>}
-          <TutorialFigure key={step.image} visual={step} label={`read:on 화면 예시 · ${step.title}`} />
-          {step.followup && (
-            <TutorialFigure visual={step.followup} label="정답을 본 뒤 고르는 체화 평가 버튼" offset={step.annotations.length} />
-          )}
-          <ol className="tut-actions">
-            {annotations.map(({ label }) => <li key={label}>{label}</li>)}
-          </ol>
-        </div>
-
-        <div className="modal-foot">
-          <div className="tut-steps" role="tablist" aria-label="튜토리얼 단계">
-            {STEPS.map((s, idx) => (
-              <button
-                key={s.title}
-                type="button"
-                role="tab"
-                aria-selected={idx === stepIndex}
-                aria-label={`${idx + 1}단계: ${s.title}`}
-                className={`tut-dot ${idx === stepIndex ? 'on' : ''}`}
-                onClick={() => setStepIndex(idx)}
-              />
+        {chapter && (
+          <div ref={tabs} className="tut-steps" role="tablist" aria-label="튜토리얼 단계">
+            {guideChapters.map((item, i) => (
+              <button key={item} type="button" role="tab" aria-selected={item === chapter}
+                aria-controls="guide-body" tabIndex={item === chapter ? 0 : -1}
+                onClick={() => setTopic(item)}
+                onKeyDown={(event) => {
+                  const positions: Record<string, number> = {
+                    ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: guideChapters.length - 1,
+                  }
+                  const requested = positions[event.key]
+                  if (requested === undefined) return
+                  event.preventDefault()
+                  const next = Math.min(guideChapters.length - 1, Math.max(0, requested))
+                  setTopic(guideChapters[next])
+                  tabs.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus()
+                }}>
+                {lessons[item].tab}
+              </button>
             ))}
           </div>
+        )}
 
-          <div className="tut-foot">
-            <button type="button" className="mitem-btn" onClick={onSkip}>
-              건너뛰기
+        <div className="modal-body guide-body" ref={body} id="guide-body" role={chapter ? 'tabpanel' : undefined}
+          aria-labelledby="guide-heading">
+          {lesson?.lead && <p className="guide-lead">{lesson.lead}</p>}
+          {chapter === 'intro' && (
+            <dl className="guide-intro">
+              <div>
+                <dt>기출에서 필요한 문제만</dt>
+                <dd>출제된 지문과 유형을 분석해 내용 일치, 문장 순서, 제목·주장, 어휘 변형처럼 시험에 자주 나오는 공부부터 골랐어요.</dd>
+              </div>
+              <div>
+                <dt>내 기록으로 다음 복습을 자동으로</dt>
+                <dd>표현을 얼마나 잘 기억했는지, 어느 문제를 틀렸는지에 따라 헷갈린 것부터 다시 나와요. 폰에서 필요한 지문과 문제를 계속 돌며 빈출 유형 대부분에 대비할 수 있어요.</dd>
+              </div>
+            </dl>
+          )}
+          {lesson?.types && <p className="guide-type"><strong>대비할 유형</strong> {lesson.types}</p>}
+          {visuals.map((visual, i) => (
+            <TutorialFigure key={visual.image} visual={visual}
+              start={1 + visuals.slice(0, i).reduce((count, preceding) => count + preceding.markers.length, 0)} />
+          ))}
+          {lesson?.detail && <p className="guide-detail">{lesson.detail}</p>}
+          {chapterHelp && (
+            <details className="guide-more">
+              <summary>세부 조작 더 보기</summary>
+              <dl className="guide-intro">
+                {chapterHelp.items.map(([label, explanation]) => (
+                  <div key={label}><dt>{label}</dt><dd>{explanation}</dd></div>
+                ))}
+              </dl>
+            </details>
+          )}
+          {lastPage && (
+            <button type="button" className="cta" onClick={onOpenStrategy}>
+              이번 기말 전략 바로 보기 <ArrowRight size={16} aria-hidden="true" />
             </button>
-            <div className="tut-foot-right">
-              {!isFirst && (
-                <button
-                  type="button"
-                  className="next ghost"
-                  onClick={() => setStepIndex((prev) => Math.max(0, prev - 1))}
-                >
-                  <ChevronLeft size={16} strokeWidth={1.8} aria-hidden="true" />
-                  이전
-                </button>
-              )}
-              {isLast ? (
-                <button type="button" className="next vsubmit" onClick={onComplete}>
-                  시작하기
-                  <ChevronRight size={16} strokeWidth={1.8} aria-hidden="true" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="next vsubmit"
-                  onClick={() => setStepIndex((prev) => Math.min(STEPS.length - 1, prev + 1))}
-                >
-                  다음
-                  <ChevronRight size={16} strokeWidth={1.8} aria-hidden="true" />
-                </button>
-              )}
-            </div>
+          )}
+          {extra && (
+            <dl className="guide-intro">
+              {extra.items.map(([label, explanation]) => (
+                <div key={label}><dt>{label}</dt><dd>{explanation}</dd></div>
+              ))}
+            </dl>
+          )}
+        </div>
+
+        <div className="modal-foot tut-foot">
+          <button type="button" className="mitem-btn" onClick={onSkip}>
+            {chapter ? '건너뛰기' : '닫기'}
+          </button>
+          <div className="tut-foot-right">
+            {index > 0 && (
+              <button type="button" className="next ghost" onClick={() => setTopic(guideChapters[index - 1])}>
+                <ChevronLeft size={16} aria-hidden="true" /> 이전
+              </button>
+            )}
+            {!chapter ? (
+              <button type="button" className="next ghost" onClick={() => setTopic('intro')}>전체 사용법</button>
+            ) : lastPage ? (
+              <button type="button" className="next vsubmit" onClick={onComplete}>시작하기</button>
+            ) : (
+              <button type="button" className="next vsubmit" onClick={() => setTopic(guideChapters[index + 1])}>
+                다음 <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
   )
 }
-
-export default TutorialModal

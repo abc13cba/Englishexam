@@ -28,7 +28,7 @@ from tests.e2e.tier3 import (
     api_client_from_page,
     assert_tutorial_not_open,
     complete_arrangement_current_section,
-    complete_tutorial_5_steps,
+    complete_tutorial,
     complete_vocab_transform_once,
     enter_recall_mode,
     exit_recall_mode,
@@ -199,7 +199,7 @@ class TestTier3PairwiseAuthSyncUX(E2ETestCase):
         username = self.unique_username("tutsync")
         password = "pw_tutsync_2026"
 
-        # Device A: register without dismissing tutorial -> complete all 5 steps
+        # Device A: register without dismissing tutorial -> complete all 9 steps
         page_a = self.new_page(viewport=VIEWPORT_DESKTOP_1280)
         register_user_ui(
             page_a,
@@ -211,7 +211,7 @@ class TestTier3PairwiseAuthSyncUX(E2ETestCase):
             dismiss_tutorial=False,
         )
         dlg_a = wait_for_tutorial_dialog(page_a, timeout_ms=5000)
-        complete_tutorial_5_steps(page_a, dialog=dlg_a)
+        complete_tutorial(page_a, dialog=dlg_a)
 
         # Wait for tutorialSeenVersion >= 1 to sync to D1
         api_a = api_client_from_page(page_a, self.base_url)
@@ -233,8 +233,8 @@ class TestTier3PairwiseAuthSyncUX(E2ETestCase):
         replay_dlg = open_tutorial_from_header(page_b, timeout_ms=5000)
         self.assertRegex(
             replay_dlg.inner_text(),
-            r"1\s*/\s*5",
-            "Replaying tutorial from header '?' on Device B must open at Step 1 / 5.",
+            r"1\s*/\s*9",
+            "Replaying tutorial from header '?' on Device B must open at Step 1 / 9.",
         )
 
     def test_t3_08_guest_local_namespace_migrates_losslessly_on_signup(self) -> None:

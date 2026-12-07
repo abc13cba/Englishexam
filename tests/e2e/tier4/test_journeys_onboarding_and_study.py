@@ -31,7 +31,7 @@ from tests.e2e.tier3 import (
     assert_recall_cls_zero,
     assert_tutorial_not_open,
     complete_arrangement_current_section,
-    complete_tutorial_5_steps,
+    complete_tutorial,
     complete_vocab_transform_once,
     enter_recall_mode,
     exit_recall_mode,
@@ -102,7 +102,7 @@ class TestTier4JourneysOnboardingAndStudy(E2ETestCase):
             self.assertEqual(me.json_data["user"]["role"], "admin")
 
             tut_dlg = wait_for_tutorial_dialog(page, timeout_ms=5000)
-            complete_tutorial_5_steps(page, dialog=tut_dlg)
+            complete_tutorial(page, dialog=tut_dlg)
             assert_viewport_health(page, label="T4-01 Admin Home Post-Tutorial")
 
             # 5) Reload page -> tutorial must NOT auto-open again
@@ -172,7 +172,7 @@ class TestTier4JourneysOnboardingAndStudy(E2ETestCase):
 
         # Complete 5-step tutorial on mobile
         tut_dlg = wait_for_tutorial_dialog(page, timeout_ms=5000)
-        complete_tutorial_5_steps(page, dialog=tut_dlg)
+        complete_tutorial(page, dialog=tut_dlg)
         assert_viewport_health(page, label="T4-02 Mobile Home Initial")
 
         # Run 10-question Adaptive Level Test and apply recommended grade
@@ -286,7 +286,7 @@ class TestTier4JourneysOnboardingAndStudy(E2ETestCase):
 
         # Complete 5-step tutorial in Guest Mode
         tut_dlg = wait_for_tutorial_dialog(page_a, timeout_ms=5000)
-        complete_tutorial_5_steps(page_a, dialog=tut_dlg)
+        complete_tutorial(page_a, dialog=tut_dlg)
 
         # Rate 1 recall card + add 1 custom focus in Mock 18번
         nav_to(page_a, "지문")

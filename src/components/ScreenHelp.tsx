@@ -1,9 +1,10 @@
-import { ChevronDown } from 'lucide-react'
+import { useContext } from 'react'
+import { ChevronRight } from 'lucide-react'
+import { StudyGuideContext } from '../lib/studyGuide'
 
 export const RECALL_OVERVIEW = '기억이 남아 있는지 확인하려고 같은 표현이 다시 나와요. 기억한 정도를 고르면 복습 간격이 자동으로 바뀌어요. 헷갈린 표현은 더 일찍 돌아와요.'
-export const PRACTICE_OVERVIEW = '틀린 지문은 더 일찍, 맞힌 지문은 간격을 두고 다시 풀어요. 같은 지문이 돌아와도 문장이 섞인 순서나 질문, 표시된 어휘가 달라질 수 있어요.'
 
-const HELP = {
+export const guideHelp = {
   home: {
     title: '홈 사용법',
     items: [
@@ -113,22 +114,12 @@ const HELP = {
   },
 } as const
 
-export function ScreenHelp({ topic }: { topic: keyof typeof HELP }) {
-  const { title, items } = HELP[topic]
+export function ScreenHelp({ topic }: { topic: keyof typeof guideHelp }) {
+  const openGuide = useContext(StudyGuideContext)
   return (
-    <details className="screen-help" key={topic}>
-      <summary>
-        {title}
-        <ChevronDown size={15} aria-hidden="true" />
-      </summary>
-      <dl className="screen-help-content">
-        {items.map(([label, explanation]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{explanation}</dd>
-          </div>
-        ))}
-      </dl>
-    </details>
+    <button type="button" className="screen-help" onClick={() => openGuide(topic)} aria-haspopup="dialog">
+      {guideHelp[topic].title}
+      <ChevronRight size={15} aria-hidden="true" />
+    </button>
   )
 }

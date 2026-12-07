@@ -333,6 +333,8 @@ class E2ETestCase(unittest.TestCase):
         self,
         viewport: dict[str, int] = VIEWPORT_DESKTOP_1280,
         base_url: str | None = None,
+        *,
+        show_exam_strategy: bool = False,
         **context_kwargs: Any,
     ) -> Page:
         """Create a fresh isolated BrowserContext + Page with automatic diagnostics & cleanup."""
@@ -343,6 +345,16 @@ class E2ETestCase(unittest.TestCase):
         context = bm.new_context(viewport=viewport, **kwargs)
         self._contexts.append(context)
         page = context.new_page()
+        if not show_exam_strategy:
+            # Other journeys start with today's strategy reminder already acknowledged.
+            page.add_init_script("""(() => {
+                try {
+                    const calendar = new Intl.DateTimeFormat('sv-SE', {
+                        timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
+                    });
+                    localStorage.setItem('readon-exam-strategy-dismissed-day', calendar.format());
+                } catch {}
+            })()""")
         diag = attach_page_diagnostics(page)
         self._page_diags.append((page, diag))
         return page

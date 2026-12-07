@@ -30,7 +30,7 @@ from tests.e2e.tier3 import (
     RE_TRAP_KEYWORDS,
     answer_title_claim_question,
     assert_recall_cls_zero,
-    complete_tutorial_5_steps,
+    complete_tutorial,
     complete_vocab_transform_once,
     enter_recall_mode,
     exit_recall_mode,
@@ -519,7 +519,7 @@ console.log('__READON_E2E_JSON__:' + JSON.stringify({ count: levelTestBank.lengt
         action_btns = dlg.get_by_role("button", name=re.compile(r"다음|이전|건너뛰기|시작하기|완료|닫기"))
         assert_min_tap_targets(page, action_btns, min_px=44.0, label="T3-11 Tutorial buttons 360px")
 
-        for step in range(1, 5):
+        for step in range(1, 9):
             assert_no_horizontal_overflow(page, label=f"T3-11 Tutorial 360px Step {step}")
             next_btn = dlg.get_by_role("button", name=re.compile(r"다음")).first
             nbox = next_btn.bounding_box()
@@ -530,7 +530,7 @@ console.log('__READON_E2E_JSON__:' + JSON.stringify({ count: levelTestBank.lengt
             next_btn.click()
             page.wait_for_timeout(150)
 
-        assert_no_horizontal_overflow(page, label="T3-11 Tutorial 360px Step 5")
+        assert_no_horizontal_overflow(page, label="T3-11 Tutorial 360px Step 9")
         finish_btn = dlg.get_by_role("button", name=re.compile(r"시작하기|완료|닫기")).first
         assert_min_tap_targets(page, finish_btn, min_px=44.0, label="T3-11 Tutorial Finish CTA")
         finish_btn.click()
