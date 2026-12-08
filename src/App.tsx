@@ -1102,33 +1102,88 @@ export default function App() {
   const addCustomFocus = () => {
     if (!pendingSelection) return
     const targetStyle = recallMode ? recallStyle : pendingTarget
-    const existingCards = buildAllPassageRecallCards(
+    const existingCustomUnits = customFocus[targetStyle][currentPassage.id] ?? []
+    const existingTrashIds = trashByStyle[targetStyle][currentPassage.id] ?? []
+    const trashSet = new Set(existingTrashIds)
+    const normalizedPhrase = pendingSelection.phrase.toLowerCase()
+    const trimmedMeaning = pendingMeaning.trim()
+
+    const activeCards = buildRecallCards(
       targetStyle,
       currentPassage,
-      customFocus[targetStyle][currentPassage.id] ?? [],
+      existingCustomUnits,
+      userGrade,
+      existingTrashIds,
     )
-    const exists = existingCards.some(
+    const activeMatch = activeCards.find(
       (item) =>
         item.sentenceIndex === pendingSelection.sentenceIndex &&
-        item.phrase.toLowerCase() === pendingSelection.phrase.toLowerCase(),
+        item.phrase.toLowerCase() === normalizedPhrase,
     )
-    if (exists) {
+    if (activeMatch) {
+      if (activeMatch.custom && trimmedMeaning !== activeMatch.meaning && (trimmedMeaning.length > 0 || targetStyle === 'cloze')) {
+        const nextList = existingCustomUnits.map((u) =>
+          u.id === activeMatch.cardId ? { ...u, meaning: trimmedMeaning } : u,
+        )
+        const nextStyleMap = { ...customFocus[targetStyle], [currentPassage.id]: nextList }
+        writePipelineCustomFocus(targetStyle, nextStyleMap, ownerId)
+        scheduleSyncForOwner(ownerId)
+        setCustomFocus((prev) => ({ ...prev, [targetStyle]: nextStyleMap }))
+        pushToast('success', '표현 뜻을 수정했어요.')
+      } else {
+        pushToast('info', '이미 학습 목록에 있는 표현이에요.')
+      }
       clearSelection()
       return
     }
+
+    // If a built-in card with the exact same phrase is in trash and no custom meaning was entered, restore it.
+    if (trimmedMeaning.length === 0) {
+      const allCards = buildAllPassageRecallCards(targetStyle, currentPassage, existingCustomUnits)
+      const trashedBuiltin = allCards.find(
+        (item) =>
+          !item.custom &&
+          trashSet.has(item.cardId) &&
+          item.sentenceIndex === pendingSelection.sentenceIndex &&
+          item.phrase.toLowerCase() === normalizedPhrase,
+      )
+      if (trashedBuiltin) {
+        const nextTrashMap = {
+          ...trashByStyle[targetStyle],
+          [currentPassage.id]: existingTrashIds.filter((id) => id !== trashedBuiltin.cardId),
+        }
+        writePipelineTrash(targetStyle, nextTrashMap, ownerId)
+        scheduleSyncForOwner(ownerId)
+        setTrashByStyle((prev) => ({ ...prev, [targetStyle]: nextTrashMap }))
+        pushToast('success', '휴지통에서 표현을 복원했어요.')
+        clearSelection()
+        return
+      }
+    }
+
+    // Drop any previously trashed custom units for the same phrase so the new entry replaces them cleanly.
+    const cleanedCustomUnits = existingCustomUnits.filter(
+      (u) =>
+        !(
+          trashSet.has(u.id) &&
+          u.sentenceIndex === pendingSelection.sentenceIndex &&
+          u.phrase.toLowerCase() === normalizedPhrase
+        ),
+    )
     const unit: CustomFocusUnit = {
       id: `custom:${targetStyle}:${currentPassage.id}:${pendingSelection.sentenceIndex}:${Date.now()}`,
       sentenceIndex: pendingSelection.sentenceIndex,
       phrase: pendingSelection.phrase,
-      meaning: pendingMeaning.trim(),
+      meaning: trimmedMeaning,
     }
     const nextStyleMap = {
       ...customFocus[targetStyle],
-      [currentPassage.id]: [...(customFocus[targetStyle][currentPassage.id] ?? []), unit],
+      [currentPassage.id]: [...cleanedCustomUnits, unit],
     }
     writePipelineCustomFocus(targetStyle, nextStyleMap, ownerId)
     scheduleSyncForOwner(ownerId)
     setCustomFocus((prev) => ({ ...prev, [targetStyle]: nextStyleMap }))
+    pushToast('success', '표현을 추가했어요.')
     clearSelection()
   }
 
