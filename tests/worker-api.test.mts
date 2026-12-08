@@ -1195,7 +1195,10 @@ describe('Suite B — worker/sync.ts merge & node:sqlite D1 unit tests', () => {
       const summary = await worker.fetch(new Request(adminUsageUrl, {
         headers: { Cookie: adminCookie.split(';')[0] },
       }), env)
-      assert.deepEqual(await summary.json(), { rows: [{ ...usage, total: 2 }] })
+      assert.deepEqual(await summary.json(), {
+        rows: [{ ...usage, total: 2 }],
+        nonAdminRows: [{ ...usage, total: 2 }],
+      })
 
       // Admin rotates invite code -> MUST override env.INVITE_CODE!
       const rawCookiePair = adminCookie.split(';')[0]
@@ -3715,6 +3718,53 @@ describe('Suite E — Single-use QR login token lifecycle & client redemption', 
       () => deviceCApi.redeemQrLoginToken(fourthQr.token),
       (err: unknown) => err instanceof ApiClientError && err.status === 401 && err.code === 'INVALID_QR_TOKEN',
     )
+  })
+
+  test('E3: usage stats separate admin events into nonAdminRows while preserving total rows', async () => {
+    const { db } = createSqliteD1Mock()
+    const env: Env = { DB: db }
+    await ensureSchema(db)
+
+    const adminFetch = createInMemoryWorkerFetch(env)
+    const adminApi = createApiClient({ fetchImpl: adminFetch })
+    await adminApi.register({
+      username: 'usage_admin',
+      displayName: '관리자',
+      password: 'adminpassword',
+    })
+
+    // Admin sends 2 home_view events with session cookie
+    for (let i = 0; i < 2; i += 1) {
+      const res = await adminFetch('http://127.0.0.1/api/usage', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'http://127.0.0.1',
+        },
+        body: JSON.stringify({ event: 'home_view', theme: 'light', variant: 'solid' }),
+      })
+      assert.equal(res.status, 204)
+    }
+
+    // Anonymous learner sends 1 home_view event without cookie
+    const anonFetch = createInMemoryWorkerFetch(env)
+    const anonRes = await anonFetch('http://127.0.0.1/api/usage', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'http://127.0.0.1',
+      },
+      body: JSON.stringify({ event: 'home_view', theme: 'light', variant: 'solid' }),
+    })
+    assert.equal(anonRes.status, 204)
+
+    const stats = await adminApi.adminUsage()
+    const totalRow = stats.rows.find((r) => r.event === 'home_view' && r.theme === 'light' && r.variant === 'solid')
+    const nonAdminRow = (stats.nonAdminRows ?? []).find(
+      (r) => r.event === 'home_view' && r.theme === 'light' && r.variant === 'solid',
+    )
+    assert.equal(totalRow?.total, 3)
+    assert.equal(nonAdminRow?.total, 1)
   })
 })
 

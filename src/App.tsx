@@ -497,7 +497,11 @@ export default function App() {
   const toggleTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark'
     setTheme(next)
-    if (usageEnabled) recordUsage('theme_switch', next, buttonVariant)
+    if (usageEnabled) {
+      recordUsage('theme_switch', next, buttonVariant, {
+        isAdmin: authStore.getSnapshot().user?.role === 'admin',
+      })
+    }
     try {
       localStorage.setItem('readon-color-theme', next)
     } catch {
@@ -1772,12 +1776,14 @@ export default function App() {
   const canStartReview = Boolean(reviewTarget) || reviewMode === 'cram'
   useEffect(() => {
     if (usageEnabled && page === 'home' && auth.mode !== 'loading' && !showAuthScreen && canStartReview) {
-      recordUsage('home_view', theme, buttonVariant)
+      recordUsage('home_view', theme, buttonVariant, { isAdmin: auth.user?.role === 'admin' })
     }
-  }, [usageEnabled, page, auth.mode, showAuthScreen, canStartReview, theme, buttonVariant])
+  }, [usageEnabled, page, auth.mode, auth.user?.role, showAuthScreen, canStartReview, theme, buttonVariant])
 
   const startHomeReview = () => {
-    if (usageEnabled) recordUsage('review_start', theme, buttonVariant)
+    if (usageEnabled) {
+      recordUsage('review_start', theme, buttonVariant, { isAdmin: auth.user?.role === 'admin' })
+    }
     if (sweeping) {
       startSweep(recallStyle)
     } else if (reviewMode === 'cram') {
@@ -2970,7 +2976,9 @@ export default function App() {
                 {meaningSuggestion.meanings.map((meaning) => (
                   <button key={meaning} type="button" onClick={() => {
                     setPendingMeaning(meaning)
-                    if (usageEnabled) recordUsage('meaning_use', theme, buttonVariant)
+                    if (usageEnabled) {
+                      recordUsage('meaning_use', theme, buttonVariant, { isAdmin: auth.user?.role === 'admin' })
+                    }
                   }}>
                     {meaning}
                   </button>

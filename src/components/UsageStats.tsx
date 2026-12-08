@@ -2,21 +2,30 @@ import { useEffect, useState } from 'react'
 import { apiClient } from '../lib/apiClient'
 import type { ReviewButtonVariant, UsageCount, UsageEvent } from '../lib/usage'
 
+type UsageScope = 'nonAdmin' | 'all'
+
 export function UsageStats() {
-  const [rows, setRows] = useState<UsageCount[] | null>(null)
+  const [allRows, setAllRows] = useState<UsageCount[] | null>(null)
+  const [nonAdminRows, setNonAdminRows] = useState<UsageCount[] | null>(null)
+  const [scope, setScope] = useState<UsageScope>('nonAdmin')
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     let active = true
     void apiClient.adminUsage()
-      .then((response) => { if (active) setRows(response.rows) })
+      .then((response) => {
+        if (!active) return
+        setAllRows(response.rows)
+        setNonAdminRows(response.nonAdminRows ?? response.rows)
+      })
       .catch(() => { if (active) setFailed(true) })
     return () => { active = false }
   }, [])
 
   if (failed) return <p role="alert">이용 현황을 불러오지 못했어요.</p>
-  if (!rows) return <p role="status">이용 현황을 불러오는 중이에요.</p>
+  if (!allRows || !nonAdminRows) return <p role="status">이용 현황을 불러오는 중이에요.</p>
 
+  const rows = scope === 'nonAdmin' ? nonAdminRows : allRows
   const count = (event: UsageEvent, variant?: ReviewButtonVariant, theme?: 'light' | 'dark') =>
     rows.filter((r) => r.event === event && (!variant || r.variant === variant) && (!theme || r.theme === theme))
       .reduce((sum, r) => sum + r.total, 0)
@@ -24,7 +33,29 @@ export function UsageStats() {
   return (
     <section className="sheet-section usage-stats" aria-label="최근 14일 이용 현황">
       <h4>최근 14일 이용 현황</h4>
-      <p className="grade-note">브라우저 탭에서 같은 테마의 첫 행동만 집계해요. 실제 이용자 수와는 다를 수 있어요.</p>
+      <div className="usage-scope-bar" role="group" aria-label="이용 현황 범위">
+        <button
+          type="button"
+          className={`mitem-btn${scope === 'nonAdmin' ? ' primary' : ''}`}
+          aria-pressed={scope === 'nonAdmin'}
+          onClick={() => setScope('nonAdmin')}
+        >
+          관리자 제외
+        </button>
+        <button
+          type="button"
+          className={`mitem-btn${scope === 'all' ? ' primary' : ''}`}
+          aria-pressed={scope === 'all'}
+          onClick={() => setScope('all')}
+        >
+          전체 (관리자 포함)
+        </button>
+      </div>
+      <p className="grade-note">
+        {scope === 'nonAdmin'
+          ? '관리자 계정으로 로그인된 기기의 행동을 제외한 집계예요. (분리 적용 이후 기록부터 제외됩니다.)'
+          : '브라우저 탭에서 같은 테마의 첫 행동만 집계해요. 실제 이용자 수와는 다를 수 있어요.'}
+      </p>
       <table>
         <caption>복습 버튼 A/B</caption>
         <thead><tr><th scope="col">버튼</th><th scope="col">홈 노출</th><th scope="col">복습 시작</th></tr></thead>

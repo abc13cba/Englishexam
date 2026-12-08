@@ -94,6 +94,14 @@ export const DDL_STATEMENTS: readonly string[] = [
 )`,
   `CREATE INDEX IF NOT EXISTS idx_qr_login_tokens_user_id ON qr_login_tokens(user_id)`,
   `CREATE INDEX IF NOT EXISTS idx_qr_login_tokens_expires_at ON qr_login_tokens(expires_at)`,
+  `CREATE TABLE IF NOT EXISTS usage_counts_admin (
+  day TEXT NOT NULL,
+  event TEXT NOT NULL,
+  theme TEXT NOT NULL,
+  variant TEXT NOT NULL,
+  total INTEGER NOT NULL CHECK(total >= 0),
+  PRIMARY KEY (day, event, theme, variant)
+)`,
 ]
 
 const schemaInitPromises = new WeakMap<D1Database, Promise<void>>()

@@ -35,7 +35,12 @@ export function writeUsageEnabled(enabled: boolean) {
   }
 }
 
-export function recordUsage(event: UsageEvent, theme: Theme, variant: ReviewButtonVariant) {
+export function recordUsage(
+  event: UsageEvent,
+  theme: Theme,
+  variant: ReviewButtonVariant,
+  options?: { isAdmin?: boolean },
+) {
   const key = `readon-usage-v1:${event}:${theme}:${variant}`
   if (recorded.has(key)) return
   try {
@@ -47,7 +52,7 @@ export function recordUsage(event: UsageEvent, theme: Theme, variant: ReviewButt
   recorded.add(key)
   void fetch('/api/usage', {
     method: 'POST',
-    credentials: 'omit',
+    credentials: options?.isAdmin ? 'same-origin' : 'omit',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ event, theme, variant }),
     keepalive: true,

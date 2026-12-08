@@ -216,7 +216,7 @@ export interface ApiClient {
   createQrLoginToken(): Promise<QrLoginTokenResponse>
   redeemQrLoginToken(token: string): Promise<LoginResponse>
   adminListUsers(): Promise<AdminUsersResponse>
-  adminUsage(): Promise<{ rows: UsageCount[] }>
+  adminUsage(): Promise<{ rows: UsageCount[]; nonAdminRows?: UsageCount[] }>
   adminRotateInviteCode(body?: RotateInviteCodeRequest): Promise<RotateInviteCodeResponse>
   adminResetPassword(body: AdminResetPasswordRequest): Promise<OkResponse>
   adminUpdateUser(userId: string, body: AdminUpdateUserRequest): Promise<AdminUpdateUserResponse>
@@ -399,7 +399,7 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
       return request<AdminUsersResponse>('/api/admin/users', { method: 'GET' })
     },
     adminUsage() {
-      return request<{ rows: UsageCount[] }>('/api/admin/usage', { method: 'GET' })
+      return request<{ rows: UsageCount[]; nonAdminRows?: UsageCount[] }>('/api/admin/usage', { method: 'GET' })
     },
     adminRotateInviteCode(body) {
       return request<RotateInviteCodeResponse>('/api/admin/invite-code', {
