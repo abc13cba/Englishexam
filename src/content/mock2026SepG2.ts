@@ -177,7 +177,8 @@ export const mock2026SepG2Passages: Passage[] = [
         ],
         teacherFocus: [
           { phrase: 'priorities', meaning: '우선순위', grade: 4, teacher: true },
-          { phrase: 'changing needs', meaning: '변화하는 요구사항', grade: 4, teacher: true },
+          { phrase: 'changing', meaning: '변화하는', grade: 4, teacher: true },
+          { phrase: 'needs', meaning: '요구, 필요', grade: 4, teacher: true },
         ],
       },
       {
@@ -187,8 +188,11 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'Interruptions', meaning: '방해, 중단', grade: 3, teacher: true },
         ],
         teacherFocus: [
-          { phrase: 'agenda changes', meaning: '의제 변경', grade: 4, teacher: true },
-          { phrase: 'frequent shifts in direction', meaning: '빈번한 방향 전환', grade: 4, teacher: true },
+          { phrase: 'agenda', meaning: '의제, 안건', grade: 4, teacher: true },
+          { phrase: 'changes', meaning: '변화, 변경', grade: 4, teacher: true },
+          { phrase: 'frequent', meaning: '빈번한', grade: 4, teacher: true },
+          { phrase: 'shifts', meaning: '전환, 변화', grade: 4, teacher: true },
+          { phrase: 'direction', meaning: '방향', grade: 4, teacher: true },
         ],
       },
     ],
@@ -211,10 +215,11 @@ export const mock2026SepG2Passages: Passage[] = [
         ],
         teacherFocus: [
           { phrase: 'always on', meaning: '항상 접속되어 있는', grade: 4, teacher: true },
-          { phrase: 'ingesting content', meaning: '콘텐츠를 섭취하는', grade: 4, teacher: true },
+          { phrase: 'content', meaning: '콘텐츠, 내용물', grade: 4, teacher: true },
           { phrase: 'alerts', meaning: '알림', grade: 4, teacher: true },
           { phrase: 'liking', meaning: '좋아요를 누르는 것', grade: 4, teacher: true },
-          { phrase: 'submitting responses', meaning: '답변을 제출하는 것', grade: 4, teacher: true },
+          { phrase: 'submitting', meaning: '제출하는 (submit)', grade: 4, teacher: true },
+          { phrase: 'responses', meaning: '답변, 반응', grade: 4, teacher: true },
           { phrase: 'posting', meaning: '게시물을 올리는 것', grade: 4, teacher: true },
         ],
       },
@@ -224,9 +229,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'overloading', meaning: '과부하를 주는', grade: 3, isKeyword: true, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'As our will attempts to digest the virtual content its forces are diverted from the physical content, our food.',
@@ -236,8 +239,9 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'diverted', meaning: '분산되다, 다른 곳으로 돌려지다 (divert)', grade: 2, isKeyword: true },
         ],
         teacherFocus: [
-          { phrase: 'virtual content', meaning: '가상 콘텐츠', grade: 4, teacher: true },
-          { phrase: 'physical content', meaning: '물리적인 내용물', grade: 4, teacher: true },
+          { phrase: 'virtual', meaning: '가상의', grade: 4, teacher: true },
+          { phrase: 'content', meaning: '콘텐츠, 내용물', grade: 4, teacher: true },
+          { phrase: 'physical', meaning: '물리적인, 신체의', grade: 4, teacher: true },
         ],
       },
       {
@@ -251,9 +255,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'are skilled at', meaning: '~에 능숙하다', grade: 4, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'Others write a half-hearted, shorthand text while they hurriedly eat their sandwich at the same time.',
@@ -263,7 +265,6 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'shorthand', meaning: '짧게 줄인, 속기의', grade: 1 },
         ],
         teacherFocus: [
-          { phrase: 'shorthand text', meaning: '줄여 쓴 문자', grade: 4, teacher: true },
           { phrase: 'hurriedly', meaning: '서둘러', grade: 4, teacher: true },
         ],
       },
@@ -276,7 +277,7 @@ export const mock2026SepG2Passages: Passage[] = [
         ],
         teacherFocus: [
           { phrase: 'misunderstood', meaning: '오해를 산', grade: 4, teacher: true },
-          { phrase: 'further clarifying', meaning: '더 명확히 설명하는', grade: 4, teacher: true },
+          { phrase: 'further', meaning: '더 나아가, 더욱', grade: 4, teacher: true },
         ],
       },
       {
@@ -357,9 +358,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'ambiguity', meaning: '모호함', grade: 1, isKeyword: true, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'Therefore, the fluid movement in the prelude usually creates a tension that can be released in the subsequent movement with a set rhythm.',
@@ -370,8 +369,9 @@ export const mock2026SepG2Passages: Passage[] = [
         ],
         teacherFocus: [
           { phrase: 'released', meaning: '해소되다', grade: 4, teacher: true },
-          { phrase: 'subsequent movement', meaning: '후속 악장', grade: 4, teacher: true },
-          { phrase: 'set rhythm', meaning: '정해진 리듬', grade: 4, teacher: true },
+          { phrase: 'movement', meaning: '악장, 움직임', grade: 4, teacher: true },
+          { phrase: 'set', meaning: '정해진, 고정된', grade: 4, teacher: true },
+          { phrase: 'rhythm', meaning: '리듬', grade: 4, teacher: true },
         ],
       },
       {
@@ -384,7 +384,8 @@ export const mock2026SepG2Passages: Passage[] = [
         ],
         teacherFocus: [
           { phrase: 'predictable', meaning: '예측 가능한', grade: 4, teacher: true },
-          { phrase: 'unexpected chords', meaning: '예상치 못한 화음', grade: 4, teacher: true },
+          { phrase: 'unexpected', meaning: '예상치 못한', grade: 4, teacher: true },
+          { phrase: 'chords', meaning: '화음 (chord)', grade: 4, teacher: true },
           { phrase: 'development', meaning: '전개', grade: 4, teacher: true },
         ],
       },
@@ -436,7 +437,7 @@ export const mock2026SepG2Passages: Passage[] = [
         teacherFocus: [
           { phrase: 'media literacy', meaning: '미디어 문해력', grade: 4, teacher: true },
           { phrase: 'evaluate', meaning: '평가하다', grade: 4, teacher: true },
-          { phrase: 'credibility of sources', meaning: '정보원의 신뢰성', grade: 4, teacher: true },
+          { phrase: 'sources', meaning: '정보원, 출처', grade: 4, teacher: true },
           { phrase: 'clickbait', meaning: '클릭을 유도하는 낚시성 콘텐츠', grade: 4, teacher: true },
           { phrase: 'algorithms', meaning: '알고리즘', grade: 4, teacher: true },
         ],
@@ -449,9 +450,10 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'fragmentation', meaning: '파편화', grade: 2, isKeyword: true, teacher: true },
         ],
         teacherFocus: [
-          { phrase: 'tasked with', meaning: '~하는 과제를 받다', grade: 4, teacher: true },
-          { phrase: 'switch tasks', meaning: '작업을 전환하다', grade: 4, teacher: true },
-          { phrase: 'raise self-awareness', meaning: '자기 인식을 높이다', grade: 4, teacher: true },
+          { phrase: 'switch', meaning: '전환하다', grade: 4, teacher: true },
+          { phrase: 'tasks', meaning: '작업, 과제', grade: 4, teacher: true },
+          { phrase: 'raise', meaning: '높이다', grade: 4, teacher: true },
+          { phrase: 'self-awareness', meaning: '자기 인식', grade: 4, teacher: true },
         ],
       },
       {
@@ -460,9 +462,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'unpacking', meaning: '분석하는 것', grade: 1, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'Why does an app use infinite scrolling instead of pages?',
@@ -480,9 +480,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'notifications', meaning: '알림', grade: 5, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'By treating these as deliberate design choices (often rooted in psychology and profit motives), young people become more critical users rather than passive consumers.',
@@ -492,9 +490,12 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'passive', meaning: '수동적인', grade: 4, isKeyword: true },
         ],
         teacherFocus: [
-          { phrase: 'deliberate design choices', meaning: '의도적인 설계 선택', grade: 4, teacher: true },
-          { phrase: 'profit motives', meaning: '이윤 동기', grade: 4, teacher: true },
-          { phrase: 'passive consumers', meaning: '수동적인 소비자', grade: 4, teacher: true },
+          { phrase: 'deliberate', meaning: '의도적인', grade: 4, teacher: true },
+          { phrase: 'design', meaning: '설계', grade: 4, teacher: true },
+          { phrase: 'choices', meaning: '선택', grade: 4, teacher: true },
+          { phrase: 'profit', meaning: '이윤, 이익', grade: 4, teacher: true },
+          { phrase: 'motives', meaning: '동기 (motive)', grade: 4, teacher: true },
+          { phrase: 'consumers', meaning: '소비자', grade: 4, teacher: true },
         ],
       },
     ],
@@ -578,9 +579,7 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'designated', meaning: '지정했다', grade: 2, teacher: true },
           { phrase: 'legacy', meaning: '유산', grade: 2, isKeyword: true, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
     ],
   },
@@ -676,7 +675,8 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'Capitalism', meaning: '자본주의', grade: 3, isKeyword: true },
         ],
         teacherFocus: [
-          { phrase: 'cash exchange', meaning: '현금 교환', grade: 4, teacher: true },
+          { phrase: 'cash', meaning: '현금', grade: 4, teacher: true },
+          { phrase: 'exchange', meaning: '교환', grade: 4, teacher: true },
           { phrase: 'potentially', meaning: '잠재적으로', grade: 4, teacher: true },
         ],
       },
@@ -687,9 +687,7 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'Reproducing', meaning: '재생산하는', grade: 2, teacher: true },
           { phrase: 'cash nexus', meaning: '현금 거래 관계', grade: 1, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: "Workers' wages can be frozen, even rolled back, but in the end inequality leads to crises of the kind we've recently seen bring about populist protests in the United States and the United Kingdom.",
@@ -713,9 +711,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'dignity', meaning: '존엄성', grade: 2, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'Production processes burn through an island, and energy is no longer cheap.',
@@ -810,7 +806,8 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'restore balance', meaning: '균형을 회복하다', grade: 3, isKeyword: true, teacher: true },
         ],
         teacherFocus: [
-          { phrase: 'pro-environmental actions', meaning: '친환경적 행동', grade: 4, teacher: true },
+          { phrase: 'pro-environmental', meaning: '친환경적인', grade: 4, teacher: true },
+          { phrase: 'actions', meaning: '행동', grade: 4, teacher: true },
         ],
       },
       {
@@ -821,9 +818,9 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'quick-fixes', meaning: '임시방편', grade: 2, teacher: true },
         ],
         teacherFocus: [
-          { phrase: 'inclined to', meaning: '~하는 경향이 있는', grade: 4, teacher: true },
           { phrase: 're-establish', meaning: '재확립하다', grade: 4, teacher: true },
-          { phrase: 'escape the guilt', meaning: '죄책감에서 벗어나다', grade: 4, teacher: true },
+          { phrase: 'escape', meaning: '벗어나다', grade: 4, teacher: true },
+          { phrase: 'guilt', meaning: '죄책감', grade: 4, teacher: true },
         ],
       },
       {
@@ -833,9 +830,7 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'inconsistencies', meaning: '불일치', grade: 2, teacher: true },
           { phrase: 'evaluation', meaning: '평가', grade: 3, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'For instance, people are more likely to sign a petition addressing environmental damage after viewing evidence of human-caused environmental damage.',
@@ -844,9 +839,7 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'petition', meaning: '청원서', grade: 2, teacher: true },
           { phrase: 'addressing', meaning: '다루는', grade: 2, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
     ],
   },
@@ -866,9 +859,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'Human geography', meaning: '인문지리학', grade: 3, isKeyword: true, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'As people find themselves regularly on the move, we are experiencing a phase shift like when matter transitions from solid to liquid to gas: molecules heat up and loosen from one another, vibrating more rapidly.',
@@ -905,9 +896,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'stability', meaning: '안정성', grade: 3, isKeyword: true, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: "Instead, the complexity of today's world makes it increasingly difficult to settle permanently anywhere.",
@@ -931,7 +920,7 @@ export const mock2026SepG2Passages: Passage[] = [
         teacherFocus: [
           { phrase: 'digital nomads', meaning: '디지털 유목민', grade: 4, teacher: true },
           { phrase: 'billionaires', meaning: '억만장자들', grade: 4, teacher: true },
-          { phrase: 'migratory workers', meaning: '이주 노동자', grade: 4, teacher: true },
+          { phrase: 'workers', meaning: '노동자', grade: 4, teacher: true },
         ],
       },
     ],
@@ -973,8 +962,8 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'end up', meaning: '결국 ~하게 되다', grade: 4 },
         ],
         teacherFocus: [
-          { phrase: 'end up living', meaning: '결국 살게 되다', grade: 4, teacher: true },
-          { phrase: 'dorm lounges', meaning: '기숙사 라운지', grade: 4, teacher: true },
+          { phrase: 'dorm', meaning: '기숙사', grade: 4, teacher: true },
+          { phrase: 'lounges', meaning: '라운지, 휴게실', grade: 4, teacher: true },
         ],
       },
       {
@@ -998,9 +987,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'After all', meaning: '결국', grade: 4, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'In fact, living in those hotels is problematic because the student residents are not a part of a stable group with people who will be their neighbors for the year; they must wait in uncertainty before finding their social niche.',
@@ -1010,7 +997,8 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'social niche', meaning: '사회적 적소', grade: 1, isKeyword: true, teacher: true },
         ],
         teacherFocus: [
-          { phrase: 'stable group', meaning: '안정적인 집단', grade: 4, teacher: true },
+          { phrase: 'stable', meaning: '안정적인', grade: 4, teacher: true },
+          { phrase: 'group', meaning: '집단', grade: 4, teacher: true },
         ],
       },
       {
@@ -1019,9 +1007,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'uncertainty', meaning: '불확실성', grade: 4, isKeyword: true, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'People lack a shared social understanding, normally developed from membership in a stable group.',
@@ -1030,7 +1016,9 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'lack', meaning: '~이 부족하다', grade: 3, isKeyword: true, teacher: true },
         ],
         teacherFocus: [
-          { phrase: 'shared social understanding', meaning: '공유된 사회적 이해', grade: 4, teacher: true },
+          { phrase: 'shared', meaning: '공유된', grade: 4, teacher: true },
+          { phrase: 'social', meaning: '사회적인', grade: 4, teacher: true },
+          { phrase: 'understanding', meaning: '이해', grade: 4, teacher: true },
           { phrase: 'membership', meaning: '구성원 자격', grade: 4, teacher: true },
         ],
       },
@@ -1053,9 +1041,7 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'grieving', meaning: '애도하는 것', grade: 2, isKeyword: true, teacher: true },
           { phrase: 'collective', meaning: '집단적인', grade: 3 },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'Grief is a dynamic emotional process essential to consciousness.',
@@ -1079,7 +1065,8 @@ export const mock2026SepG2Passages: Passage[] = [
         ],
         teacherFocus: [
           { phrase: 'repair', meaning: '회복하다', grade: 4, teacher: true },
-          { phrase: 'significant loss', meaning: '중대한 상실', grade: 4, teacher: true },
+          { phrase: 'significant', meaning: '중대한, 상당한', grade: 4, teacher: true },
+          { phrase: 'loss', meaning: '상실', grade: 4, teacher: true },
         ],
       },
       {
@@ -1104,7 +1091,8 @@ export const mock2026SepG2Passages: Passage[] = [
         ],
         teacherFocus: [
           { phrase: 'rooted in', meaning: '~에 뿌리를 둔', grade: 4, teacher: true },
-          { phrase: 'ongoing practice', meaning: '지속적인 실천', grade: 4, teacher: true },
+          { phrase: 'ongoing', meaning: '지속적인, 진행 중인', grade: 4, teacher: true },
+          { phrase: 'practice', meaning: '실천, 관행', grade: 4, teacher: true },
         ],
       },
       {
@@ -1115,8 +1103,8 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'commitment', meaning: '헌신, 전념', grade: 3 },
         ],
         teacherFocus: [
-          { phrase: 'what is lost', meaning: '잃어버린 것', grade: 4, teacher: true },
-          { phrase: 'what remains', meaning: '남아 있는 것', grade: 4, teacher: true },
+          { phrase: 'lost', meaning: '잃어버린', grade: 4, teacher: true },
+          { phrase: 'remains', meaning: '남아 있다 (remain)', grade: 4, teacher: true },
         ],
       },
       {
@@ -1155,8 +1143,9 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'apparent', meaning: '뚜렷한, 분명한', grade: 3 },
         ],
         teacherFocus: [
-          { phrase: 'obvious aspects', meaning: '분명한 측면', grade: 4, teacher: true },
-          { phrase: 'accumulate over time', meaning: '시간이 흐르면서 축적되다', grade: 4, teacher: true },
+          { phrase: 'obvious', meaning: '분명한, 명백한', grade: 4, teacher: true },
+          { phrase: 'aspects', meaning: '측면 (aspect)', grade: 4, teacher: true },
+          { phrase: 'over time', meaning: '시간이 흐르면서', grade: 4, teacher: true },
         ],
       },
       {
@@ -1166,7 +1155,7 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'subtle', meaning: '미묘한', grade: 2, isKeyword: true },
         ],
         teacherFocus: [
-          { phrase: 'subtle aspects', meaning: '미묘한 측면', grade: 4, teacher: true },
+          { phrase: 'aspects', meaning: '측면 (aspect)', grade: 4, teacher: true },
         ],
       },
       {
@@ -1184,8 +1173,8 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'revolutionized', meaning: '혁명을 일으켰다', grade: 3, teacher: true },
         ],
         teacherFocus: [
-          { phrase: 'was introduced', meaning: '도입되었다', grade: 4, teacher: true },
-          { phrase: 'food preparation', meaning: '음식 준비', grade: 4, teacher: true },
+          { phrase: 'introduced', meaning: '도입된, 소개된 (introduce)', grade: 4, teacher: true },
+          { phrase: 'preparation', meaning: '준비', grade: 4, teacher: true },
         ],
       },
       {
@@ -1235,9 +1224,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'luxury', meaning: '사치품', grade: 4, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'The effects of the microwave oven on family life were not anticipated and would have been difficult to foresee.',
@@ -1246,9 +1233,7 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'anticipated', meaning: '예상된', grade: 2, teacher: true },
           { phrase: 'foresee', meaning: '예견하다', grade: 2, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
     ],
   },
@@ -1281,7 +1266,8 @@ export const mock2026SepG2Passages: Passage[] = [
         ],
         teacherFocus: [
           { phrase: 'computer-aided design', meaning: '컴퓨터 지원 설계', grade: 4, teacher: true },
-          { phrase: 'process simulations', meaning: '공정 시뮬레이션', grade: 4, teacher: true },
+          { phrase: 'process', meaning: '공정, 과정', grade: 4, teacher: true },
+          { phrase: 'simulations', meaning: '시뮬레이션, 모의실험', grade: 4, teacher: true },
         ],
       },
       {
@@ -1292,8 +1278,10 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'representations', meaning: '표현', grade: 2, isKeyword: true, teacher: true },
         ],
         teacherFocus: [
-          { phrase: 'wireless networks', meaning: '무선 네트워크', grade: 4, teacher: true },
-          { phrase: 'real-time data', meaning: '실시간 데이터', grade: 4, teacher: true },
+          { phrase: 'wireless', meaning: '무선의', grade: 4, teacher: true },
+          { phrase: 'networks', meaning: '네트워크, 망', grade: 4, teacher: true },
+          { phrase: 'real-time', meaning: '실시간의', grade: 4, teacher: true },
+          { phrase: 'data', meaning: '데이터, 자료', grade: 4, teacher: true },
           { phrase: 'dynamic', meaning: '역동적인', grade: 4, teacher: true },
         ],
       },
@@ -1304,7 +1292,8 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'continuously', meaning: '지속적으로', grade: 4, teacher: true },
         ],
         teacherFocus: [
-          { phrase: 'connected device', meaning: '연결된 기기', grade: 4, teacher: true },
+          { phrase: 'connected', meaning: '연결된', grade: 4, teacher: true },
+          { phrase: 'device', meaning: '기기, 장치', grade: 4, teacher: true },
         ],
       },
       {
@@ -1313,9 +1302,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'properties', meaning: '속성', grade: 2, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'For instance, digital twins of physical assets such as power-generation turbines, jet engines, and train engines are becoming common when the assets are very valuable and when downtime would be very costly.',
@@ -1325,8 +1312,9 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'costly', meaning: '비용이 많이 드는', grade: 3, teacher: true },
         ],
         teacherFocus: [
-          { phrase: 'power-generation turbines', meaning: '발전 터빈', grade: 4, teacher: true },
-          { phrase: 'becoming common', meaning: '일반화되고 있는', grade: 4, teacher: true },
+          { phrase: 'power-generation', meaning: '발전용의', grade: 4, teacher: true },
+          { phrase: 'turbines', meaning: '터빈 (turbine)', grade: 4, teacher: true },
+          { phrase: 'common', meaning: '흔한, 일반적인', grade: 4, teacher: true },
         ],
       },
     ],
@@ -1355,8 +1343,10 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'predators', meaning: '포식자, 천적', grade: 4, teacher: true },
           { phrase: 'availability', meaning: '이용 가능성', grade: 4, teacher: true },
           { phrase: 'mates', meaning: '짝', grade: 4, teacher: true },
-          { phrase: 'biological success', meaning: '생물학적 성공', grade: 4, teacher: true },
-          { phrase: 'reproductive age', meaning: '번식 연령', grade: 4, teacher: true },
+          { phrase: 'biological', meaning: '생물학적인', grade: 4, teacher: true },
+          { phrase: 'success', meaning: '성공', grade: 4, teacher: true },
+          { phrase: 'reproductive', meaning: '번식의, 생식의', grade: 4, teacher: true },
+          { phrase: 'age', meaning: '연령, 나이', grade: 4, teacher: true },
         ],
       },
       {
@@ -1368,7 +1358,6 @@ export const mock2026SepG2Passages: Passage[] = [
         ],
         teacherFocus: [
           { phrase: 'seek out', meaning: '찾아내다', grade: 4, teacher: true },
-          { phrase: 'necessities of life', meaning: '삶의 필수 요소', grade: 4, teacher: true },
         ],
       },
       {
@@ -1378,9 +1367,7 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'territories', meaning: '영역, 활동 영역 (territory)', grade: 3, isKeyword: true },
           { phrase: 'preferentially', meaning: '우선적으로', grade: 1, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'Later, though, when nests are built and hungry baby birds need nourishment, it is the red spruce forest that offers the easier pickings.',
@@ -1389,9 +1376,7 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'nourishment', meaning: '영양분', grade: 2, teacher: true },
           { phrase: 'pickings', meaning: '채집물, 얻을 것', grade: 1 },
         ],
-        teacherFocus: [
-          { phrase: 'easier pickings', meaning: '더 쉽게 구할 수 있는 먹이', grade: 4, teacher: true },
-        ],
+        teacherFocus: [],
       },
       {
         en: 'Somehow, the warbler has been guided to settle in locations that will suit its future parenting needs better than its present ones.',
@@ -1401,7 +1386,8 @@ export const mock2026SepG2Passages: Passage[] = [
         ],
         teacherFocus: [
           { phrase: 'settle', meaning: '자리를 잡다', grade: 4, teacher: true },
-          { phrase: 'parenting needs', meaning: '양육 필요', grade: 4, teacher: true },
+          { phrase: 'parenting', meaning: '양육', grade: 4, teacher: true },
+          { phrase: 'needs', meaning: '필요, 요구', grade: 4, teacher: true },
         ],
       },
     ],
@@ -1422,9 +1408,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'manifestation', meaning: '발현', grade: 1, isKeyword: true, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'At different language acquisition stages, children do not learn language per se; rather they learn the various patterns and styles of language interaction that enable them to function as competent communicators in different situational contexts.',
@@ -1435,10 +1419,11 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'competent', meaning: '유능한', grade: 2 },
         ],
         teacherFocus: [
-          { phrase: 'language interaction', meaning: '언어적 상호작용', grade: 4, teacher: true },
+          { phrase: 'interaction', meaning: '상호작용', grade: 4, teacher: true },
           { phrase: 'function as', meaning: '~의 역할을 하다', grade: 4, teacher: true },
-          { phrase: 'competent communicators', meaning: '유능한 소통자', grade: 4, teacher: true },
-          { phrase: 'situational contexts', meaning: '상황적 맥락', grade: 4, teacher: true },
+          { phrase: 'communicators', meaning: '소통자 (communicator)', grade: 4, teacher: true },
+          { phrase: 'situational', meaning: '상황적인', grade: 4, teacher: true },
+          { phrase: 'contexts', meaning: '맥락 (context)', grade: 4, teacher: true },
         ],
       },
       {
@@ -1450,8 +1435,8 @@ export const mock2026SepG2Passages: Passage[] = [
         ],
         teacherFocus: [
           { phrase: 'culture-specific', meaning: '문화 특유의', grade: 4, teacher: true },
-          { phrase: 'direct and explicit', meaning: '직접적이고 명시적인', grade: 4, teacher: true },
-          { phrase: 'indirect and implicit', meaning: '간접적이고 암시적인', grade: 4, teacher: true },
+          { phrase: 'direct', meaning: '직접적인', grade: 4, teacher: true },
+          { phrase: 'indirect', meaning: '간접적인', grade: 4, teacher: true },
           { phrase: 'individualistic', meaning: '개인주의적인', grade: 4, teacher: true },
           { phrase: 'collectivistic', meaning: '집단주의적인', grade: 4, teacher: true },
         ],
@@ -1462,9 +1447,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'categorical', meaning: '단정적인', grade: 1, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'By contrast, the cultural assumptions of interdependence and harmony require that collectivists limit themselves to implicit and even ambiguous use of words, using terms like maybe, perhaps, or probably.',
@@ -1484,9 +1467,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'capital letter', meaning: '대문자', grade: 5, isKeyword: true, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'This phenomenon may reflect the fact that the roots of individualism are in England.',
@@ -1499,9 +1480,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'equivalent', meaning: '상응하는 표현', grade: 2, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: "Different words are used to refer to the self, depending on the social situation, the speaker's gender, age, and the other social attributes relative to the listener.",
@@ -1511,8 +1490,7 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'attributes', meaning: '속성, 특성 (attribute)', grade: 2 },
         ],
         teacherFocus: [
-          { phrase: 'refer to the self', meaning: '자신을 지칭하다', grade: 4, teacher: true },
-          { phrase: 'social attributes', meaning: '사회적 속성', grade: 4, teacher: true },
+          { phrase: 'social', meaning: '사회적인', grade: 4, teacher: true },
         ],
       },
     ],
@@ -1535,7 +1513,6 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'density', meaning: '밀도', grade: 3, isKeyword: true, teacher: true },
         ],
         teacherFocus: [
-          { phrase: 'make a distinction', meaning: '구분하다', grade: 4, teacher: true },
           { phrase: 'crowding', meaning: '혼잡성', grade: 4, teacher: true },
         ],
       },
@@ -1546,7 +1523,8 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'sensory overload', meaning: '감각 과부하', grade: 2, teacher: true },
         ],
         teacherFocus: [
-          { phrase: 'lack of control', meaning: '통제력 부족', grade: 4, teacher: true },
+          { phrase: 'lack', meaning: '부족, 결핍', grade: 4, teacher: true },
+          { phrase: 'control', meaning: '통제력', grade: 4, teacher: true },
         ],
       },
       {
@@ -1576,9 +1554,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'dreading', meaning: '두려워하다 (dread)', grade: 2 },
         ],
-        teacherFocus: [
-          { phrase: 'dreading an event', meaning: '행사를 두려워하는', grade: 4, teacher: true },
-        ],
+        teacherFocus: [],
       },
       {
         en: 'Put into a community setting, crowding may accentuate the dominant behavior — an aggressive group may turn violent as density rises.',
@@ -1588,8 +1564,8 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'dominant', meaning: '지배적인', grade: 3 },
         ],
         teacherFocus: [
-          { phrase: 'dominant behavior', meaning: '지배적인 행동', grade: 4, teacher: true },
-          { phrase: 'turn violent', meaning: '폭력적으로 변하다', grade: 4, teacher: true },
+          { phrase: 'behavior', meaning: '행동', grade: 4, teacher: true },
+          { phrase: 'violent', meaning: '폭력적인', grade: 4, teacher: true },
         ],
       },
       {
@@ -1600,9 +1576,10 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'defuse', meaning: '완화하다, 진정시키다', grade: 1 },
         ],
         teacherFocus: [
-          { phrase: 'pedestrian areas', meaning: '보행 구역', grade: 4, teacher: true },
+          { phrase: 'pedestrian', meaning: '보행자의, 보행', grade: 4, teacher: true },
+          { phrase: 'areas', meaning: '구역, 지역', grade: 4, teacher: true },
           { phrase: 'lift the general mood', meaning: '전반적인 기분을 북돋우다', grade: 4, teacher: true },
-          { phrase: 'defuse tension', meaning: '긴장을 완화하다', grade: 4, teacher: true },
+          { phrase: 'tension', meaning: '긴장', grade: 4, teacher: true },
         ],
       },
     ],
@@ -1623,9 +1600,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'Exclusion', meaning: '배제', grade: 3, isKeyword: true, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'Therefore, it is possible that precautions regarding organizational exclusion are not taken.',
@@ -1635,7 +1610,8 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'regarding', meaning: '~에 관한', grade: 3 },
         ],
         teacherFocus: [
-          { phrase: 'organizational exclusion', meaning: '조직에서의 배제', grade: 4, teacher: true },
+          { phrase: 'organizational', meaning: '조직의', grade: 4, teacher: true },
+          { phrase: 'exclusion', meaning: '배제', grade: 4, teacher: true },
         ],
       },
       {
@@ -1644,9 +1620,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'strengthen', meaning: '강화하다', grade: 4, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'Positive social behaviors develop belonging and self-respect.',
@@ -1665,9 +1639,7 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'likelihood', meaning: '가능성', grade: 2, teacher: true },
           { phrase: 'adapt to', meaning: '~에 적응하다', grade: 4, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'However, individuals may be faced with more exclusion when they cannot adapt to a group.',
@@ -1675,9 +1647,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'be faced with', meaning: '~에 직면하다', grade: 3, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'When excluded individuals grow away from communication and social activities, their contribution to the organization they are in may decrease.',
@@ -1685,9 +1655,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'contribution', meaning: '기여도, 공헌', grade: 3 },
         ],
-        teacherFocus: [
-          { phrase: 'contribution to', meaning: '~에 대한 기여', grade: 4, teacher: true },
-        ],
+        teacherFocus: [],
       },
       {
         en: 'When this situation is not avoided, exclusion increases even more and strongly affects the performance of the employee in a negative way.',
@@ -1695,9 +1663,7 @@ export const mock2026SepG2Passages: Passage[] = [
         focus: [
           { phrase: 'performance', meaning: '성과', grade: 3, isKeyword: true, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'Precautions need to be taken regarding organizational exclusion, which is very important for business.',
@@ -1724,7 +1690,7 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'perpetuating', meaning: '영속시키는 것', grade: 1, isKeyword: true, teacher: true },
         ],
         teacherFocus: [
-          { phrase: 'retain a preference for', meaning: '~에 대한 선호를 유지하다', grade: 4, teacher: true },
+          { phrase: 'preference', meaning: '선호', grade: 4, teacher: true },
         ],
       },
       {
@@ -1735,7 +1701,7 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'accordingly', meaning: '그에 맞춰, 그에 따라', grade: 2 },
         ],
         teacherFocus: [
-          { phrase: 'behaving accordingly', meaning: '그에 맞게 행동하는 것', grade: 4, teacher: true },
+          { phrase: 'behaving', meaning: '행동하는 (behave)', grade: 4, teacher: true },
           { phrase: 'motivates', meaning: '동기를 부여하다', grade: 4, teacher: true },
         ],
       },
@@ -1761,7 +1727,7 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'taken pains to', meaning: '~하는 데 공을 들인', grade: 1, teacher: true },
         ],
         teacherFocus: [
-          { phrase: 'focused purely on', meaning: '~에만 순수하게 집중했다', grade: 4, teacher: true },
+          { phrase: 'purely', meaning: '순수하게, 오로지', grade: 4, teacher: true },
         ],
       },
       {
@@ -1772,9 +1738,7 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'generous', meaning: '관대한', grade: 4, isKeyword: true, teacher: true },
           { phrase: 'for its own sake', meaning: '그 자체를 위해', grade: 1, isKeyword: true, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
     ],
   },
@@ -1806,9 +1770,7 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'in essence', meaning: '본질적으로', grade: 2 },
           { phrase: 'sophisticated', meaning: '정교한', grade: 2, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'By curating what we see, what we are recommended, and what options are presented to us, they subtly, and sometimes not so subtly, nudge us towards particular paths.',
@@ -1818,9 +1780,7 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'subtly', meaning: '미묘하게', grade: 2, teacher: true },
           { phrase: 'nudge', meaning: '가볍게 유도하다', grade: 1, isKeyword: true, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'While nudges can be used for beneficial purposes, such as encouraging healthier habits, they also carry the potential for manipulation, particularly when the underlying objectives of the architects are not aligned with the well-being or autonomy of the individual.',
@@ -1831,8 +1791,10 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'autonomy', meaning: '자율성', grade: 1, isKeyword: true, teacher: true },
         ],
         teacherFocus: [
-          { phrase: 'beneficial purposes', meaning: '유익한 목적', grade: 4, teacher: true },
-          { phrase: 'underlying objectives', meaning: '이면에 깔린 목표', grade: 4, teacher: true },
+          { phrase: 'beneficial', meaning: '유익한', grade: 4, teacher: true },
+          { phrase: 'purposes', meaning: '목적 (purpose)', grade: 4, teacher: true },
+          { phrase: 'underlying', meaning: '이면에 깔린, 근본적인', grade: 4, teacher: true },
+          { phrase: 'objectives', meaning: '목표 (objective)', grade: 4, teacher: true },
         ],
       },
       {
@@ -1842,9 +1804,7 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'cultivate', meaning: '기르다, 함양하다', grade: 2 },
           { phrase: 'human agency', meaning: '인간의 주체성', grade: 1, isKeyword: true, teacher: true },
         ],
-        teacherFocus: [
-
-        ],
+        teacherFocus: [],
       },
       {
         en: 'It requires a conscious effort to maintain critical engagement with the technologies we use.',
@@ -1853,7 +1813,8 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'critical engagement', meaning: '비판적인 관계, 비판적 참여', grade: 2 },
         ],
         teacherFocus: [
-          { phrase: 'conscious effort', meaning: '의식적인 노력', grade: 4, teacher: true },
+          { phrase: 'conscious', meaning: '의식적인', grade: 4, teacher: true },
+          { phrase: 'effort', meaning: '노력', grade: 4, teacher: true },
         ],
       },
       {
@@ -1865,9 +1826,10 @@ export const mock2026SepG2Passages: Passage[] = [
         ],
         teacherFocus: [
           { phrase: 'seeking out', meaning: '찾아 나서는', grade: 4, teacher: true },
-          { phrase: 'diverse perspectives', meaning: '다양한 관점', grade: 4, teacher: true },
+          { phrase: 'diverse', meaning: '다양한', grade: 4, teacher: true },
+          { phrase: 'perspectives', meaning: '관점 (perspective)', grade: 4, teacher: true },
           { phrase: 'challenging', meaning: '도전하는', grade: 4, teacher: true },
-          { phrase: 'deliberate choices', meaning: '의도적인 선택', grade: 4, teacher: true },
+          { phrase: 'choices', meaning: '선택', grade: 4, teacher: true },
         ],
       },
       {
@@ -1879,7 +1841,8 @@ export const mock2026SepG2Passages: Passage[] = [
           { phrase: 'flourishing', meaning: '번영', grade: 1, teacher: true },
         ],
         teacherFocus: [
-          { phrase: 'seemingly objective', meaning: '겉보기에는 객관적인', grade: 4, teacher: true },
+          { phrase: 'seemingly', meaning: '겉보기에는', grade: 4, teacher: true },
+          { phrase: 'objective', meaning: '객관적인', grade: 4, teacher: true },
           { phrase: 'reflection', meaning: '반영', grade: 4, teacher: true },
         ],
       },
