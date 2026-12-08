@@ -47,6 +47,10 @@ import {
   getActiveOwnerId,
 } from '../src/lib/authStore.ts'
 import {
+  buildQrLoginUrl,
+  parseQrLoginTokenFromLocation,
+} from '../src/lib/qrLogin.ts'
+import {
   DEFAULT_OWNER_ID,
   EPOCH_ISO as CLIENT_EPOCH_ISO,
   clearOwnerData,
@@ -3584,4 +3588,134 @@ describe('Suite D2 — Live Client↔Worker End-to-End (authStore + syncEngine +
     )
   })
 })
+
+describe('Suite E — Single-use QR login token lifecycle & client redemption', () => {
+  function createInMemoryWorkerFetch(env: Env): typeof fetch {
+    const cookies = new Map<string, string>()
+    return (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      const fullUrl = rawUrl.startsWith('http') ? rawUrl : `http://127.0.0.1${rawUrl}`
+      const headers = new Headers(init?.headers)
+      if (cookies.size > 0 && !headers.has('cookie')) {
+        headers.set(
+          'cookie',
+          Array.from(cookies.entries())
+            .map(([k, v]) => `${k}=${v}`)
+            .join('; '),
+        )
+      }
+      const req = new Request(fullUrl, { ...init, headers })
+      const res = await worker.fetch(req, env)
+      const setCookie = res.headers.get('set-cookie')
+      if (setCookie) {
+        const pair = setCookie.split(';')[0] ?? ''
+        const eqIdx = pair.indexOf('=')
+        if (eqIdx > 0) {
+          const name = pair.slice(0, eqIdx).trim()
+          const val = pair.slice(eqIdx + 1).trim()
+          if (val === '' || /Max-Age=0/i.test(setCookie)) {
+            cookies.delete(name)
+          } else {
+            cookies.set(name, val)
+          }
+        }
+      }
+      return res
+    }) as typeof fetch
+  }
+
+  test('E1: QR URL builder and location parser handle hash and query fallback', () => {
+    const sampleToken = 'a'.repeat(64)
+    const built = buildQrLoginUrl(sampleToken, 'https://readon.example.com/')
+    assert.equal(built, `https://readon.example.com/#qr-login=${sampleToken}`)
+
+    const parsedHash = parseQrLoginTokenFromLocation({
+      hash: `#qr-login=${sampleToken}`,
+      search: '',
+    })
+    assert.deepEqual(parsedHash, { token: sampleToken, source: 'hash' })
+
+    const parsedQuery = parseQrLoginTokenFromLocation({
+      hash: '',
+      search: `?foo=1&qr_login=${sampleToken}`,
+    })
+    assert.deepEqual(parsedQuery, { token: sampleToken, source: 'search' })
+
+    assert.equal(parseQrLoginTokenFromLocation({ hash: '', search: '' }), null)
+  })
+
+  test('E2: authenticated device generates 1-time QR token and another device redeems it without password', async () => {
+    const { db, raw } = createSqliteD1Mock()
+    const env: Env = { DB: db }
+    await ensureSchema(db)
+
+    // Unauthenticated device cannot create QR token
+    const anonApi = createApiClient({ fetchImpl: createInMemoryWorkerFetch(env) })
+    await assert.rejects(
+      () => anonApi.createQrLoginToken(),
+      (err: unknown) => err instanceof ApiClientError && err.status === 401,
+    )
+
+    // Device A signs up
+    const deviceAApi = createApiClient({ fetchImpl: createInMemoryWorkerFetch(env) })
+    const reg = await deviceAApi.register({
+      username: 'qr_student',
+      displayName: 'QR학생',
+      password: 'pass1234',
+    })
+
+    // Device A generates first token, then re-issues second token (first becomes invalid)
+    const firstQr = await deviceAApi.createQrLoginToken()
+    assert.match(firstQr.token, /^[0-9a-f]{64}$/)
+    assert.equal(firstQr.expiresInSeconds, 180)
+
+    const secondQr = await deviceAApi.createQrLoginToken()
+    assert.notEqual(secondQr.token, firstQr.token)
+
+    // Device B (fresh cookie jar + authStore) fails with superseded first token
+    const deviceBApi = createApiClient({ fetchImpl: createInMemoryWorkerFetch(env) })
+    const deviceBStore = createAuthStore({ api: deviceBApi, storage: new MemoryStorage() })
+    await assert.rejects(
+      () => deviceBStore.redeemQrLogin(firstQr.token),
+      (err: unknown) => err instanceof ApiClientError && err.status === 401 && err.code === 'INVALID_QR_TOKEN',
+    )
+
+    // Device B succeeds with active second token
+    const redeemedUser = await deviceBStore.redeemQrLogin(secondQr.token)
+    assert.equal(redeemedUser.id, reg.user.id)
+    assert.equal(redeemedUser.displayName, 'QR학생')
+    assert.equal(deviceBStore.getSnapshot().mode, 'authenticated')
+
+    // Device B now has a real session cookie
+    const me = await deviceBApi.me()
+    assert.equal(me.user.id, reg.user.id)
+
+    // Second redemption of the same token fails (single-use)
+    const deviceCApi = createApiClient({ fetchImpl: createInMemoryWorkerFetch(env) })
+    await assert.rejects(
+      () => deviceCApi.redeemQrLoginToken(secondQr.token),
+      (err: unknown) => err instanceof ApiClientError && err.status === 401 && err.code === 'INVALID_QR_TOKEN',
+    )
+
+    // Expired token fails with QR_TOKEN_EXPIRED
+    const thirdQr = await deviceAApi.createQrLoginToken()
+    const thirdHash = await sha256Hex(thirdQr.token)
+    raw
+      .prepare('UPDATE qr_login_tokens SET expires_at = ? WHERE token_hash = ?')
+      .run('2020-01-01T00:00:00.000Z', thirdHash)
+    await assert.rejects(
+      () => deviceCApi.redeemQrLoginToken(thirdQr.token),
+      (err: unknown) => err instanceof ApiClientError && err.status === 401 && err.code === 'QR_TOKEN_EXPIRED',
+    )
+
+    // Password change revokes pending QR token
+    const fourthQr = await deviceAApi.createQrLoginToken()
+    await deviceAApi.changePassword({ currentPassword: 'pass1234', newPassword: 'newpass5678' })
+    await assert.rejects(
+      () => deviceCApi.redeemQrLoginToken(fourthQr.token),
+      (err: unknown) => err instanceof ApiClientError && err.status === 401 && err.code === 'INVALID_QR_TOKEN',
+    )
+  })
+})
+
 

@@ -25,6 +25,7 @@ import {
 
 export const SESSION_COOKIE_NAME = 'readon_session'
 export const SESSION_TTL_SECONDS = 2_592_000 // 30 days
+export const QR_LOGIN_TTL_SECONDS = 180 // 3 minutes
 export const MAX_LOGIN_FAILURES = 10
 export const LOGIN_WINDOW_MS = 15 * 60 * 1000 // 15 minutes
 
@@ -636,9 +637,113 @@ export async function handleChangePassword(
       user.id,
       tokenHash,
     ),
+    env.DB.prepare('DELETE FROM qr_login_tokens WHERE user_id = ?').bind(user.id),
   ])
 
   return jsonResponse({ ok: true })
+}
+
+export async function handleCreateQrLoginToken(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const { user } = await authenticateRequest(request, env)
+  const token = generateSessionToken()
+  const tokenHash = await sha256Hex(token)
+  const now = new Date()
+  const nowIso = now.toISOString()
+  const expiresAt = new Date(now.getTime() + QR_LOGIN_TTL_SECONDS * 1000).toISOString()
+
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM qr_login_tokens WHERE expires_at <= ?').bind(nowIso),
+    env.DB.prepare('DELETE FROM qr_login_tokens WHERE user_id = ?').bind(user.id),
+    env.DB.prepare(
+      `INSERT INTO qr_login_tokens (token_hash, user_id, created_at, expires_at)
+       VALUES (?, ?, ?, ?)`,
+    ).bind(tokenHash, user.id, nowIso, expiresAt),
+  ])
+
+  return jsonResponse({
+    token,
+    expiresAt,
+    expiresInSeconds: QR_LOGIN_TTL_SECONDS,
+  })
+}
+
+export async function handleRedeemQrLoginToken(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const body = await parseJsonBody<{ token?: unknown }>(request)
+  if (typeof body.token !== 'string') {
+    throw new ApiError(400, 'INVALID_QR_TOKEN', 'QR 로그인 코드가 올바르지 않습니다.')
+  }
+  const normalizedToken = body.token.trim().toLowerCase()
+  if (!SESSION_TOKEN_RE.test(normalizedToken)) {
+    throw new ApiError(400, 'INVALID_QR_TOKEN', 'QR 로그인 코드가 올바르지 않습니다.')
+  }
+
+  const tokenHash = await sha256Hex(normalizedToken)
+  const row = await env.DB.prepare(
+    `SELECT t.token_hash, t.expires_at,
+            u.id, u.username, u.display_name, u.role, u.disabled, u.created_at
+     FROM qr_login_tokens t
+     JOIN users u ON u.id = t.user_id
+     WHERE t.token_hash = ?`,
+  )
+    .bind(tokenHash)
+    .first<SessionUserRow>()
+
+  if (!row) {
+    throw new ApiError(
+      401,
+      'INVALID_QR_TOKEN',
+      'QR 로그인 코드가 만료되었거나 이미 사용되었습니다. 기존 기기에서 새 QR 코드를 만들어 주세요.',
+    )
+  }
+
+  const deleteResult = await env.DB.prepare('DELETE FROM qr_login_tokens WHERE token_hash = ?')
+    .bind(tokenHash)
+    .run()
+
+  if (deleteResult.meta?.changes !== 1) {
+    throw new ApiError(
+      401,
+      'INVALID_QR_TOKEN',
+      'QR 로그인 코드가 만료되었거나 이미 사용되었습니다. 기존 기기에서 새 QR 코드를 만들어 주세요.',
+    )
+  }
+
+  const now = new Date()
+  const expiresMs = Date.parse(row.expires_at)
+  if (Number.isNaN(expiresMs) || expiresMs <= now.getTime()) {
+    throw new ApiError(
+      401,
+      'QR_TOKEN_EXPIRED',
+      'QR 로그인 코드가 만료되었습니다. 기존 기기에서 새 QR 코드를 만들어 주세요.',
+    )
+  }
+
+  if (row.disabled === 1) {
+    throw new ApiError(
+      403,
+      'ACCOUNT_DISABLED',
+      '비활성화된 계정입니다. 관리자에게 문의하세요.',
+    )
+  }
+
+  const session = await createSession(env.DB, row.id, now)
+  await env.DB.prepare('UPDATE users SET last_login_at = ?, updated_at = ? WHERE id = ?')
+    .bind(now.toISOString(), now.toISOString(), row.id)
+    .run()
+
+  return jsonResponse(
+    { user: toAuthUser(row) },
+    200,
+    {
+      'Set-Cookie': buildSessionCookie(session.token, isSecureRequest(request)),
+    },
+  )
 }
 
 export async function handleAdminListUsers(
@@ -709,6 +814,7 @@ export async function handleAdminResetPassword(
       targetId,
     ),
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(targetId),
+    env.DB.prepare('DELETE FROM qr_login_tokens WHERE user_id = ?').bind(targetId),
   ])
 
   return jsonResponse({ ok: true })
@@ -763,6 +869,7 @@ export async function handleAdminUpdateUser(
   if (body.disabled) {
     statements.push(
       env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(targetId),
+      env.DB.prepare('DELETE FROM qr_login_tokens WHERE user_id = ?').bind(targetId),
     )
   }
   await env.DB.batch(statements)

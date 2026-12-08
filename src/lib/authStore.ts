@@ -39,6 +39,7 @@ export interface AuthStore {
   subscribe(listener: () => void): () => void
   bootstrap(): Promise<AuthState>
   login(req: LoginRequest): Promise<AuthUser>
+  redeemQrLogin(token: string): Promise<AuthUser>
   register(req: RegisterRequest): Promise<RegisterResponse>
   updateDisplayName(displayName: string): Promise<boolean>
   logout(): Promise<void>
@@ -222,6 +223,33 @@ export function createAuthStore(deps: AuthStoreDeps = {}): AuthStore {
       } catch (err) {
         if (myGen === generation) {
           const msg = err instanceof Error ? err.message : '로그인에 실패했습니다.'
+          setState({ lastError: msg })
+        }
+        throw err
+      }
+    },
+
+    async redeemQrLogin(token) {
+      const myGen = ++generation
+      setState({ mode: 'loading', lastError: null })
+      try {
+        const res = await api.redeemQrLoginToken(token)
+        if (myGen !== generation) {
+          return res.user
+        }
+        writeCachedUserHint(res.user, storage)
+        setState({
+          mode: 'authenticated',
+          user: res.user,
+          hasAdmin: true,
+          isOffline: false,
+          lastError: null,
+          bootstrapInviteCode: null,
+        })
+        return res.user
+      } catch (err) {
+        if (myGen === generation) {
+          const msg = err instanceof Error ? err.message : 'QR 로그인에 실패했습니다.'
           setState({ lastError: msg })
         }
         throw err

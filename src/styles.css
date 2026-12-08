@@ -3084,6 +3084,93 @@ h2 {
   border-top: 1px solid var(--hair);
 }
 
+.qr-login-panel {
+  margin-top: 12px;
+  padding: 16px 14px;
+  border-top: 1px solid var(--hair);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.qr-status {
+  padding: 20px 0;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.qr-error-box {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.qr-code-frame {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid var(--hair);
+}
+
+.qr-code-frame.expired .qr-code-img {
+  opacity: 0.2;
+  filter: blur(1px);
+}
+
+.qr-code-img {
+  display: block;
+  width: 200px;
+  height: 200px;
+  max-width: 100%;
+  height: auto;
+}
+
+.qr-expired-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.qr-timer {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.qr-note {
+  margin: 0;
+  max-width: 300px;
+}
+
+.qr-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.qr-actions .mitem-btn {
+  min-height: 44px;
+  padding: 8px 14px;
+}
+
 .nickname-save {
   justify-self: start;
 }

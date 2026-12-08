@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { BookOpen, KeyRound, LogOut, RefreshCw, X } from 'lucide-react'
+import { BookOpen, Check, Copy, KeyRound, LogOut, QrCode, RefreshCw, X } from 'lucide-react'
 import { ApiClientError, apiClient, type AdminUserSummary } from '../lib/apiClient'
 import { authStore, type AuthState } from '../lib/authStore'
+import { buildQrLoginUrl } from '../lib/qrLogin'
 import type { SyncStatus, SyncStatusKind } from '../lib/syncEngine'
 import type { ToastKind } from './Toast'
 import { ScreenHelp } from './ScreenHelp'
@@ -75,6 +76,17 @@ export function AccountSheet({
   const [confirmPassword, setConfirmPassword] = useState('')
   const [pwError, setPwError] = useState<string | null>(null)
   const [pwSubmitting, setPwSubmitting] = useState(false)
+
+  // QR login state
+  const [qrOpen, setQrOpen] = useState(false)
+  const [qrLoading, setQrLoading] = useState(false)
+  const [qrError, setQrError] = useState<string | null>(null)
+  const [qrUrl, setQrUrl] = useState<string | null>(null)
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
+  const [qrExpiresAtMs, setQrExpiresAtMs] = useState<number | null>(null)
+  const [qrRemainingSec, setQrRemainingSec] = useState(0)
+  const [qrCopied, setQrCopied] = useState(false)
+  const qrRequestIdRef = useRef(0)
 
   // Admin panel state
   const [adminLoading, setAdminLoading] = useState(false)
@@ -197,6 +209,74 @@ export function AccountSheet({
       setPwError(extractErrorMessage(err, '비밀번호 변경에 실패했습니다.'))
     } finally {
       setPwSubmitting(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!qrOpen || qrExpiresAtMs === null) return
+    const updateRemaining = () => {
+      const diff = Math.max(0, Math.ceil((qrExpiresAtMs - Date.now()) / 1000))
+      setQrRemainingSec(diff)
+    }
+    updateRemaining()
+    const timer = window.setInterval(updateRemaining, 1000)
+    return () => window.clearInterval(timer)
+  }, [qrOpen, qrExpiresAtMs])
+
+  const generateQrLogin = useCallback(async () => {
+    const reqId = ++qrRequestIdRef.current
+    setQrLoading(true)
+    setQrError(null)
+    setQrCopied(false)
+    try {
+      const res = await apiClient.createQrLoginToken()
+      const loginUrl = buildQrLoginUrl(res.token)
+      const QRCode = await import('qrcode')
+      const dataUrl = await QRCode.toDataURL(loginUrl, {
+        width: 224,
+        margin: 2,
+        errorCorrectionLevel: 'M',
+        color: { dark: '#0f172a', light: '#ffffff' },
+      })
+      if (reqId !== qrRequestIdRef.current) return
+      const expiresMs = Date.parse(res.expiresAt)
+      const fallbackExpiresMs = Date.now() + res.expiresInSeconds * 1000
+      const resolvedExpiresMs = Number.isNaN(expiresMs) ? fallbackExpiresMs : expiresMs
+      setQrUrl(loginUrl)
+      setQrDataUrl(dataUrl)
+      setQrExpiresAtMs(resolvedExpiresMs)
+      setQrRemainingSec(Math.max(0, Math.ceil((resolvedExpiresMs - Date.now()) / 1000)))
+    } catch (err) {
+      if (reqId !== qrRequestIdRef.current) return
+      setQrError(extractErrorMessage(err, 'QR 로그인 코드를 만들지 못했습니다.'))
+    } finally {
+      if (reqId === qrRequestIdRef.current) {
+        setQrLoading(false)
+      }
+    }
+  }, [])
+
+  const handleToggleQr = () => {
+    if (qrOpen) {
+      setQrOpen(false)
+      return
+    }
+    setQrOpen(true)
+    const isStillValid = qrUrl !== null && qrDataUrl !== null && qrExpiresAtMs !== null && qrExpiresAtMs > Date.now() + 5000
+    if (!isStillValid) {
+      void generateQrLogin()
+    }
+  }
+
+  const handleCopyQrLink = async () => {
+    if (!qrUrl || qrRemainingSec <= 0) return
+    try {
+      await navigator.clipboard.writeText(qrUrl)
+      setQrCopied(true)
+      onNotify('success', '1회용 로그인 링크를 복사했어요.')
+      window.setTimeout(() => setQrCopied(false), 2000)
+    } catch {
+      onNotify('warn', '링크 복사에 실패했어요. QR 코드를 직접 스캔해 주세요.')
     }
   }
 
@@ -418,6 +498,16 @@ export function AccountSheet({
                 <button
                   type="button"
                   className="mitem-btn"
+                  aria-expanded={qrOpen}
+                  aria-controls="qr-login-panel"
+                  onClick={handleToggleQr}
+                >
+                  <QrCode size={16} strokeWidth={1.75} aria-hidden="true" />
+                  {qrOpen ? 'QR 로그인 닫기' : '다른 기기 QR 로그인'}
+                </button>
+                <button
+                  type="button"
+                  className="mitem-btn"
                   onClick={() => {
                     onClose()
                     onOpenTutorial()
@@ -447,6 +537,74 @@ export function AccountSheet({
                   {loggingOut ? '로그아웃 중...' : '로그아웃'}
                 </button>
               </div>
+
+              {qrOpen && (
+                <div id="qr-login-panel" className="qr-login-panel">
+                  {qrLoading && !qrDataUrl ? (
+                    <div className="qr-status">QR 코드를 만들고 있어요...</div>
+                  ) : qrError ? (
+                    <div className="qr-error-box">
+                      <div className="auth-err" role="alert">{qrError}</div>
+                      <button
+                        type="button"
+                        className="mitem-btn primary"
+                        disabled={qrLoading}
+                        onClick={() => void generateQrLogin()}
+                      >
+                        <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
+                        다시 시도
+                      </button>
+                    </div>
+                  ) : qrDataUrl ? (
+                    <>
+                      <div className={`qr-code-frame${qrRemainingSec <= 0 ? ' expired' : ''}`}>
+                        <img
+                          className="qr-code-img"
+                          src={qrDataUrl}
+                          alt="다른 기기 로그인 QR 코드"
+                          width={200}
+                          height={200}
+                        />
+                        {qrRemainingSec <= 0 && (
+                          <div className="qr-expired-overlay">
+                            <span>코드가 만료되었어요</span>
+                          </div>
+                        )}
+                      </div>
+                      <div className="qr-timer num">
+                        {qrRemainingSec > 0
+                          ? `유효 시간 ${String(Math.floor(qrRemainingSec / 60)).padStart(2, '0')}:${String(qrRemainingSec % 60).padStart(2, '0')} · 1회용`
+                          : '만료됨 · 새 코드를 발급해 주세요'}
+                      </div>
+                      <p className="grade-note qr-note">
+                        다른 기기 카메라로 QR을 찍으면 아이디·비밀번호 없이 바로 로그인돼요. 1회 사용 후 자동 폐기되니 다른 사람에게 공유하지 마세요.
+                      </p>
+                      <div className="qr-actions">
+                        <button
+                          type="button"
+                          className="mitem-btn"
+                          disabled={qrLoading || qrRemainingSec <= 0}
+                          onClick={() => void handleCopyQrLink()}
+                        >
+                          {qrCopied
+                            ? <Check size={14} strokeWidth={1.75} aria-hidden="true" />
+                            : <Copy size={14} strokeWidth={1.75} aria-hidden="true" />}
+                          {qrCopied ? '복사됨' : '링크 복사'}
+                        </button>
+                        <button
+                          type="button"
+                          className="mitem-btn primary"
+                          disabled={qrLoading}
+                          onClick={() => void generateQrLogin()}
+                        >
+                          <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
+                          {qrLoading ? '발급 중...' : '새로 발급'}
+                        </button>
+                      </div>
+                    </>
+                  ) : null}
+                </div>
+              )}
 
               {pwOpen && (
                 <form className="auth-form account-edit-form" onSubmit={handleChangePassword} noValidate>

@@ -4,10 +4,12 @@ import {
   handleAdminRotateInviteCode,
   handleAdminUpdateUser,
   handleChangePassword,
+  handleCreateQrLoginToken,
   handleHealth,
   handleLogin,
   handleLogout,
   handleMe,
+  handleRedeemQrLoginToken,
   handleRegister,
   handleUpdateProfile,
 } from './auth.ts'
@@ -65,6 +67,16 @@ async function routeApi(
     case '/api/auth/change-password':
       return method === 'POST'
         ? handleChangePassword(request, env)
+        : methodNotAllowed(['POST'])
+
+    case '/api/auth/qr-token':
+      return method === 'POST'
+        ? handleCreateQrLoginToken(request, env)
+        : methodNotAllowed(['POST'])
+
+    case '/api/auth/qr-redeem':
+      return method === 'POST'
+        ? handleRedeemQrLoginToken(request, env)
         : methodNotAllowed(['POST'])
 
     case '/api/admin/users':

@@ -28,6 +28,7 @@ import passageAudio from './content/passageAudio.json'
 import { textbookNeungyul2Passages } from './content/textbookNeungyul2'
 import type { AuthUser, UiPrefs } from './lib/apiClient'
 import { authStore, getActiveOwnerId } from './lib/authStore'
+import { consumeQrLoginTokenFromWindow } from './lib/qrLogin'
 import {
   buildAllPassageRecallCards,
   buildRecallCards,
@@ -91,6 +92,7 @@ type PracticeFilter = 'all' | number
 type ReviewTiming = 'new' | 'due' | 'early'
 type PracticeReason = ReviewTiming | 'fixed' | 'retry' | 'variant'
 const PASSAGE_AUDIO: Partial<Record<string, PassageAudio>> = passageAudio
+let qrLoginBootstrapInFlight = false
 
 type PendingSelection = {
   sentenceIndex: number
@@ -811,14 +813,50 @@ export default function App() {
     [allPassages],
   )
 
-  // Bootstrap auth & attach sync lifecycle listeners once on mount
+  // Bootstrap auth (or redeem one-time QR login link) & attach sync lifecycle listeners once on mount
   useEffect(() => {
-    void authStore.bootstrap()
+    const redeemQrToken = async (token: string, fallbackToBootstrap: boolean) => {
+      try {
+        const user = await authStore.redeemQrLogin(token)
+        setEntryChoiceMade(true)
+        setAuthScreenOpen(false)
+        setAccountOpen(false)
+        pushToast('success', `${user.displayName}님 계정으로 로그인했어요.`)
+      } catch (err) {
+        const msg =
+          err instanceof Error && err.message
+            ? err.message
+            : 'QR 로그인에 실패했어요. 기존 기기에서 새 QR 코드를 만들어 주세요.'
+        pushToast('warn', msg)
+        if (fallbackToBootstrap) {
+          void authStore.bootstrap()
+        }
+      }
+    }
+
+    const qrToken = consumeQrLoginTokenFromWindow()
+    if (qrToken) {
+      qrLoginBootstrapInFlight = true
+      void redeemQrToken(qrToken, true).finally(() => {
+        qrLoginBootstrapInFlight = false
+      })
+    } else if (!qrLoginBootstrapInFlight) {
+      void authStore.bootstrap()
+    }
+
+    const onHashChange = () => {
+      const nextToken = consumeQrLoginTokenFromWindow()
+      if (nextToken) {
+        void redeemQrToken(nextToken, false)
+      }
+    }
+    window.addEventListener('hashchange', onHashChange)
     const detach = appSyncEngine.attachLifecycleListeners(() => getActiveOwnerId())
     return () => {
+      window.removeEventListener('hashchange', onHashChange)
       detach()
     }
-  }, [])
+  }, [pushToast])
 
   // Keep appSyncEngine callbacks synced with latest handlers
   useEffect(() => {

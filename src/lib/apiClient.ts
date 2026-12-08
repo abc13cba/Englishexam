@@ -137,6 +137,12 @@ export interface ChangePasswordRequest {
   newPassword: string
 }
 
+export interface QrLoginTokenResponse {
+  token: string
+  expiresAt: string
+  expiresInSeconds: number
+}
+
 export interface AdminUsersResponse {
   users: AdminUserSummary[]
   inviteCode: string
@@ -207,6 +213,8 @@ export interface ApiClient {
   me(): Promise<MeResponse>
   updateDisplayName(displayName: string, expectedUserId: string): Promise<MeResponse>
   changePassword(body: ChangePasswordRequest): Promise<OkResponse>
+  createQrLoginToken(): Promise<QrLoginTokenResponse>
+  redeemQrLoginToken(token: string): Promise<LoginResponse>
   adminListUsers(): Promise<AdminUsersResponse>
   adminUsage(): Promise<{ rows: UsageCount[] }>
   adminRotateInviteCode(body?: RotateInviteCodeRequest): Promise<RotateInviteCodeResponse>
@@ -380,6 +388,12 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
     },
     changePassword(body) {
       return request<OkResponse>('/api/auth/change-password', { method: 'POST', body })
+    },
+    createQrLoginToken() {
+      return request<QrLoginTokenResponse>('/api/auth/qr-token', { method: 'POST' })
+    },
+    redeemQrLoginToken(token) {
+      return request<LoginResponse>('/api/auth/qr-redeem', { method: 'POST', body: { token } })
     },
     adminListUsers() {
       return request<AdminUsersResponse>('/api/admin/users', { method: 'GET' })
